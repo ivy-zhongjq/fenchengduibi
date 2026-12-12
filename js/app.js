@@ -152,6 +152,8 @@
     toasts: $('toasts'),
     tpl: $('rowTpl'),
     storeMapState: $('storeMapState'),
+    storeMapStateText: $('storeMapStateText'),
+    mapTpl: $('mapRowTpl'),
   };
 
   const numberFormat = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -405,10 +407,12 @@
 
   // ---------- 弹窗与提示 ----------
 
-  function dialog({ title, message, node, okText = '确定', cancelText = '取消', danger = false }) {
+  // wide 用于内容较宽的弹窗（例如带表格的列表）；initialFocus 是打开时聚焦的元素，默认聚焦确定按钮；
+  // sticky 为 true 时只能通过按钮关闭，用于编辑中的列表，避免点弹窗外面时丢掉修改。
+  function dialog({ title, message, node, okText = '确定', cancelText = '取消', danger = false, wide = false, initialFocus = null, sticky = false }) {
     return new Promise((resolve) => {
       const overlay = el('div', 'overlay');
-      const box = el('div', 'dialog');
+      const box = el('div', 'dialog' + (wide ? ' dialog-wide' : ''));
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
       const body = el('div', 'dialog-body');
@@ -436,17 +440,17 @@
         resolve(value);
       };
       const onKey = (e) => {
-        if (e.key === 'Escape') close(false);
+        if (e.key === 'Escape' && !sticky) close(false);
       };
       ok.addEventListener('click', () => close(true));
       if (cancel) cancel.addEventListener('click', () => close(false));
       overlay.addEventListener('mousedown', (e) => {
-        if (e.target === overlay) close(false);
+        if (e.target === overlay && !sticky) close(false);
       });
       doc.addEventListener('keydown', onKey);
       doc.body.appendChild(overlay);
       // 删除类的弹窗默认聚焦“取消”，避免回车误删
-      (danger && cancel ? cancel : ok).focus();
+      (danger && cancel ? cancel : initialFocus || ok).focus();
     });
   }
 
@@ -834,9 +838,8 @@
   // ---------- 门店匹配表 ----------
 
   function renderStoreMapState() {
-    const count = state.storeMap.length;
-    els.storeMapState.hidden = !count;
-    els.storeMapState.textContent = '门店匹配表：已导入 ' + count + ' 条';
+    els.storeMapState.hidden = !state.storeMap.length;
+    els.storeMapStateText.textContent = '门店匹配表：已导入 ' + state.storeMap.length + ' 条';
   }
 
   // 导入门店匹配表：导入后替换已有的匹配表，已有的智数数据按新表调整名称并重新匹配。
@@ -873,7 +876,7 @@
       el(
         'p',
         'dialog-tip',
-        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。已有的智数数据中，只有一边有数据的行也会按此调整并重新匹配，已经两边匹配的行不变。'
+        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。已有的智数数据中，只有一边有数据的行也会按此调整并重新匹配，已经两边匹配的行不变。导入后，点击顶栏的“门店匹配表：已导入”可以查看和修改这些对应关系。'
       )
     );
     const ok = await dialog({ title: '导入门店匹配表', node, okText: '确认导入' });
@@ -889,6 +892,149 @@
     if (state.zhishu.length) {
       message += '已有的智数数据中 ' + result.renamed + ' 行门店名称已调整，' + result.formed + ' 行重新匹配成功。';
     }
+    toast(message);
+  }
+
+  // 门店匹配表列表：点击顶栏的“已导入”打开，可以搜索、修改、添加、删除对应关系。
+  // 点“保存”后按新的匹配表调整已有的智数数据并保存，点“取消”则放弃全部修改。
+  async function openStoreMapList() {
+    // 修改的是匹配表的副本，保存之前不影响已有的数据
+    const draft = state.storeMap.map((row) => ({ from: row.from, to: row.to }));
+    let query = '';
+    const search = doc.createElement('input');
+    search.type = 'search';
+    search.className = 'map-search';
+    search.placeholder = '搜索智数门店名称或台账门店名称';
+    search.setAttribute('aria-label', '搜索门店名称');
+    const add = el('button', 'btn', '添加一行');
+    add.type = 'button';
+    const tools = el('div', 'map-tools');
+    tools.append(search, add);
+    const summary = el('p', 'map-summary');
+    const headRow = el('tr');
+    for (const text of ['智数门店名称', '', '台账门店名称', '说明', '']) {
+      const th = el('th', '', text);
+      th.scope = 'col';
+      headRow.appendChild(th);
+    }
+    const thead = el('thead');
+    thead.appendChild(headRow);
+    const body = el('tbody');
+    const table = el('table', 'map-table');
+    table.append(thead, body);
+    const scroll = el('div', 'map-scroll');
+    scroll.appendChild(table);
+    const node = el('div', 'map-list');
+    node.append(tools, summary, scroll);
+    node.append(
+      el(
+        'p',
+        'dialog-tip',
+        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。保存后，已有的智数数据中只有智数一边有数据的行会按新的表调整名称并重新匹配，已经两边匹配的行不变。'
+      )
+    );
+
+    // “说明”栏：没有填写完整的行保存时忽略；同一个智数门店名称对应多个台账门店名称时不调整；
+    // 会被采用的对应关系标出“会调整”，其余的行两边名称本来就一致
+    function noteOf(row, info) {
+      if (!row.from.trim() || !row.to.trim()) return ['is-incomplete', '没有填写完整，保存时忽略'];
+      if (info.isAmbiguous(row.from)) return ['is-warn', '同一个智数门店名称对应多个台账门店名称，不调整'];
+      if (L.normText(info.lookup(row.from)) === L.normText(row.to)) return ['is-ok', '会调整'];
+      return ['', ''];
+    }
+
+    function setNote(tr, info) {
+      const [cls, text] = noteOf(draft[Number(tr.dataset.index)], info);
+      const cell = tr.querySelector('.map-note');
+      cell.className = 'map-note ' + cls;
+      cell.textContent = text;
+    }
+
+    function renderSummary(info) {
+      let text = '共 ' + draft.length + ' 条对应关系';
+      if (draft.length) {
+        text += '，' + info.renamable + ' 种智数门店名称会调整为台账门店名称';
+        if (info.ambiguous) text += '，' + info.ambiguous + ' 种对应多个台账门店名称，不调整';
+      }
+      summary.textContent = text + '。';
+    }
+
+    function renderRows() {
+      const info = L.storeNameIndex(draft);
+      const q = L.normText(query);
+      const frag = doc.createDocumentFragment();
+      draft.forEach((row, i) => {
+        if (q && !L.normText(row.from).includes(q) && !L.normText(row.to).includes(q)) return;
+        const tr = els.mapTpl.content.firstElementChild.cloneNode(true);
+        tr.dataset.index = i;
+        tr.querySelector('[data-side="from"]').value = row.from;
+        tr.querySelector('[data-side="to"]').value = row.to;
+        frag.appendChild(tr);
+        setNote(tr, info);
+      });
+      if (!frag.childNodes.length) {
+        const td = el('td', 'no-match', draft.length ? '没有符合搜索条件的对应关系。' : '还没有对应关系，点击“添加一行”新建。');
+        td.colSpan = 5;
+        const tr = el('tr');
+        tr.appendChild(td);
+        frag.appendChild(tr);
+      }
+      body.replaceChildren(frag);
+      renderSummary(info);
+    }
+
+    // 修改名称后只更新“说明”栏和汇总，不重绘输入框
+    function updateNotes() {
+      const info = L.storeNameIndex(draft);
+      for (const tr of body.querySelectorAll('tr[data-index]')) setNote(tr, info);
+      renderSummary(info);
+    }
+
+    search.addEventListener('input', () => {
+      query = search.value;
+      renderRows();
+    });
+    add.addEventListener('click', () => {
+      // 新行放在最前面，并清空搜索，保证新行看得见
+      draft.unshift({ from: '', to: '' });
+      query = '';
+      search.value = '';
+      renderRows();
+      body.querySelector('input').focus();
+    });
+    body.addEventListener('input', (e) => {
+      const input = e.target.closest('input[data-side]');
+      if (!input) return;
+      draft[Number(input.closest('tr').dataset.index)][input.dataset.side] = input.value;
+      updateNotes();
+    });
+    body.addEventListener('click', (e) => {
+      const del = e.target.closest('.btn-del');
+      if (!del) return;
+      draft.splice(Number(del.closest('tr').dataset.index), 1);
+      renderRows();
+    });
+
+    renderRows();
+    const ok = await dialog({ title: '门店匹配表', node, okText: '保存', wide: true, initialFocus: search, sticky: true });
+    if (!ok) return;
+
+    // 没有填写完整的行不保存
+    const rows = draft.filter((row) => row.from.trim() && row.to.trim()).map((row) => ({ from: row.from.trim(), to: row.to.trim() }));
+    state.storeMap = rows;
+    const result = L.applyStoreMap(state);
+    reindex();
+    saveSoon();
+    render();
+    renderStoreMapState();
+    let message = rows.length
+      ? '门店匹配表已保存 ' + rows.length + ' 条，' + L.storeNameIndex(rows).renamable + ' 种智数门店名称会调整为台账门店名称。'
+      : '门店匹配表已清空。';
+    if (rows.length && state.zhishu.length) {
+      message += '已有的智数数据中 ' + result.renamed + ' 行门店名称已调整，' + result.formed + ' 行重新匹配成功。';
+    }
+    const dropped = draft.length - rows.length;
+    if (dropped) message += dropped + ' 行没有填写完整，没有保存。';
     toast(message);
   }
 
@@ -945,6 +1091,7 @@
     doc.getElementById('btnImportZhishu').addEventListener('click', () => importFromPicker('zhishu'));
     doc.getElementById('btnImportZhishuEmpty').addEventListener('click', () => importFromPicker('zhishu'));
     doc.getElementById('btnImportStoreMap').addEventListener('click', importStoreMapFromPicker);
+    els.storeMapState.addEventListener('click', openStoreMapList);
     els.exportBtn.addEventListener('click', exportFile);
     doc.getElementById('btnClear').addEventListener('click', clearAll);
     bindFilters();

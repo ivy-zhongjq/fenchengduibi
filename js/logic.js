@@ -218,8 +218,10 @@
         .filter((row) => row && typeof row.from === 'string' && typeof row.to === 'string')
         .map((row) => ({ from: row.from, to: row.to })),
     };
-    // 保存的数据按当前的匹配规则处理：还没有配上两边的记录重新匹配，没有结果的行重新判定
-    matchFree(result);
+    // 保存的数据按当前的规则处理：先按门店匹配表调整只有智数一边的行的门店名称
+    // （匹配表或规则更新后，之前没有调整的行也会调整），再给还没有配上两边的记录重新匹配，
+    // 没有结果的行重新判定
+    applyStoreMap(result);
     return result;
   }
 
@@ -465,38 +467,45 @@
   // ---------- 门店匹配表 ----------
 
   // 门店匹配表的查询：智数门店名称 → 台账门店名称。
+  // 同一个智数门店名称在表里出现几行时，去掉与它自己相同的那几行（两边写法本来就一致）：
+  // 只剩一个不同的台账门店名称就调整成它；还剩多个不同的台账门店名称时无法确定，不调整。
   // lookup 返回对应的台账门店名称；不需要调整时返回空字符串，包括：
-  // 智数门店名称与表里某个台账门店名称相同（两边本来就一致）、
-  // 对应多个不同的台账门店名称、表里没有这个名称。
+  // 智数门店名称与表里对应的台账门店名称相同、对应多个台账门店名称、表里没有这个名称。
   // renamable 是会被调整的智数门店名称种数，
   // ambiguous 是因为对应多个台账门店名称而不调整的种数。
   function storeNameIndex(storeMap) {
-    const ledgerNames = new Set();
+    // 智数门店名称（比较键）→ 对应的台账门店名称（比较键 → 表里第一次出现的写法）
     const targets = new Map();
-    const conflicts = new Set();
     for (const row of storeMap) {
       const to = String(row.to === null || row.to === undefined ? '' : row.to).trim();
-      if (!to) continue;
-      ledgerNames.add(normText(to));
       const key = normText(row.from);
-      if (!key) continue;
-      if (!targets.has(key)) targets.set(key, to);
-      else if (normText(targets.get(key)) !== normText(to)) conflicts.add(key);
+      if (!key || !to) continue;
+      if (!targets.has(key)) targets.set(key, new Map());
+      const list = targets.get(key);
+      // 写法不同但比较后相同的台账门店名称，取表里第一次出现的写法
+      if (!list.has(normText(to))) list.set(normText(to), to);
     }
+    // 与智数门店名称不同的那些台账门店名称
+    const others = (key) => {
+      const list = targets.get(key);
+      return list ? [...list].filter(([k]) => k !== key) : [];
+    };
     let renamable = 0;
     let ambiguous = 0;
     for (const key of targets.keys()) {
-      if (ledgerNames.has(key)) continue;
-      if (conflicts.has(key)) ambiguous += 1;
-      else renamable += 1;
+      const n = others(key).length;
+      if (n === 1) renamable += 1;
+      else if (n > 1) ambiguous += 1;
     }
     return {
       renamable,
       ambiguous,
       lookup(name) {
-        const key = normText(name);
-        if (!key || ledgerNames.has(key) || conflicts.has(key)) return '';
-        return targets.get(key) || '';
+        const list = others(normText(name));
+        return list.length === 1 ? list[0][1] : '';
+      },
+      isAmbiguous(name) {
+        return others(normText(name)).length > 1;
       },
     };
   }
