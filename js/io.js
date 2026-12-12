@@ -84,9 +84,10 @@
       const row = {};
       let hasValue = false;
       for (const field of L.FIELDS) {
-        const value = L.normalizeValue(field, line[map[field]]);
-        row[field] = value;
-        if (value !== null && value !== '') hasValue = true;
+        const raw = line[map[field]];
+        row[field] = L.normalizeValue(field, raw);
+        // 空金额按 0 入库，所以是否为空行要看表格里的原始单元格。
+        if (hasText(raw)) hasValue = true;
       }
       if (hasValue) rows.push(row);
     }

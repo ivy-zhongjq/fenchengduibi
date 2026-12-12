@@ -80,12 +80,12 @@
     return p ? p[0] + '-' + String(p[1]).padStart(2, '0') : String(v === null || v === undefined ? '' : v).trim();
   }
 
-  // 金额解析：数字或常见文本写法返回数字，空值返回 null，无法解析时返回原文本。
+  // 金额解析：数字或常见文本写法返回数字，空值按 0 处理，无法解析时返回原文本。
   function parseAmount(v) {
-    if (v === null || v === undefined) return null;
+    if (v === null || v === undefined) return 0;
     if (typeof v === 'number') return Number.isFinite(v) ? round2(v) : v;
     let s = String(v).normalize('NFKC').trim();
-    if (!s) return null;
+    if (!s) return 0;
     let negative = false;
     if (/^\(.*\)$/.test(s)) {
       negative = true;
@@ -115,7 +115,7 @@
     return FIELDS.filter((f) => fieldKey(f, a[f]) !== fieldKey(f, b[f]));
   }
 
-  // 字段存入记录前的整理：金额转成数字（空值为 null，无法解析保留原文），
+  // 字段存入记录前的整理：金额转成数字（空值为 0，无法解析保留原文），
   // 账单月份统一成 YYYY-MM，文本去掉首尾空格。
   function normalizeValue(field, v) {
     if (AMOUNT_FIELDS.indexOf(field) >= 0) return parseAmount(v);
@@ -145,11 +145,18 @@
 
   function hydrate(saved) {
     if (!saved || !Array.isArray(saved.ledger) || !Array.isArray(saved.zhishu) || !Array.isArray(saved.pairs)) return null;
+    // 旧版本把表格里的空金额存成 null，读取时按 0 处理。
+    const fixAmounts = (list) =>
+      list.map((r) => {
+        const rec = Object.assign({}, r);
+        for (const f of AMOUNT_FIELDS) if (rec[f] === null) rec[f] = 0;
+        return rec;
+      });
     return {
       v: 1,
       seq: saved.seq || 0,
-      ledger: saved.ledger,
-      zhishu: saved.zhishu,
+      ledger: fixAmounts(saved.ledger),
+      zhishu: fixAmounts(saved.zhishu),
       pairs: saved.pairs.map((p) => ({
         id: p.id,
         l: p.l || null,
