@@ -1,0 +1,777 @@
+/*!
+ * 分成对比工具 - 页面逻辑
+ * 负责页面渲染、行内编辑、筛选统计、弹窗提示和浏览器本地保存。
+ */
+(function (global) {
+  'use strict';
+
+  const L = global.SC.logic;
+  const IO = global.SC.io;
+  const doc = global.document;
+
+  // 是否对应各个选项在列表和统计中使用的颜色
+  const STATUS_CLASS = {
+    '改已收款': 'st-change',
+    '改分成款': 'st-change',
+    '改分成款和已收款': 'st-change',
+    '漏（补整条数据）': 'st-miss',
+    '改业务员': 'st-change',
+    '改客户名称': 'st-change',
+  };
+  STATUS_CLASS[L.MATCHED] = 'st-match';
+  STATUS_CLASS[''] = 'st-empty';
+  const PENDING_LABEL = '未选择';
+  const SEARCH_FIELDS = ['门店名称', '客户名称', '业务员'];
+
+  // ---------- 本地保存 ----------
+  // 数据保存在当前浏览器：优先用 IndexedDB，不可用时改用 localStorage。
+
+  const storage = (function () {
+    const KEY = 'split-compare:state:v1';
+    let db = null;
+
+    function openDb() {
+      return new Promise((resolve) => {
+        if (!global.indexedDB) return resolve(null);
+        let req;
+        try {
+          req = global.indexedDB.open('split-compare', 1);
+        } catch (e) {
+          return resolve(null);
+        }
+        req.onupgradeneeded = function () {
+          this.result.createObjectStore('kv');
+        };
+        req.onsuccess = function () {
+          resolve(this.result);
+        };
+        req.onerror = function () {
+          resolve(null);
+        };
+      });
+    }
+
+    function run(mode, action) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('kv', mode);
+        action(tx.objectStore('kv'));
+        tx.oncomplete = function () {
+          resolve();
+        };
+        tx.onerror = function () {
+          reject(tx.error);
+        };
+        tx.onabort = function () {
+          reject(tx.error);
+        };
+      });
+    }
+
+    function readDb() {
+      return new Promise((resolve, reject) => {
+        const req = db.transaction('kv', 'readonly').objectStore('kv').get(KEY);
+        req.onsuccess = function () {
+          resolve(req.result);
+        };
+        req.onerror = function () {
+          reject(req.error);
+        };
+      });
+    }
+
+    return {
+      async init() {
+        db = await openDb();
+      },
+      async load() {
+        if (db) {
+          try {
+            const saved = await readDb();
+            if (saved) return saved;
+          } catch (e) {
+            db = null;
+          }
+        }
+        try {
+          const raw = global.localStorage.getItem(KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      },
+      async save(state) {
+        if (db) {
+          try {
+            await run('readwrite', (store) => store.put(state, KEY));
+            return true;
+          } catch (e) {
+            db = null;
+          }
+        }
+        try {
+          global.localStorage.setItem(KEY, JSON.stringify(state));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      },
+    };
+  })();
+
+  // ---------- 状态 ----------
+
+  let state = L.emptyState();
+  const filters = { type: '', month: '', status: '', q: '' };
+  // 记录与行的索引：lm / zm 是记录 id 到记录，pm 是行 id 到行
+  const index = { lm: new Map(), zm: new Map(), pm: new Map() };
+  let view = [];
+  let saveTimer = 0;
+
+  const $ = (id) => doc.getElementById(id);
+  const els = {
+    tbody: $('tbody'),
+    table: $('table'),
+    scroll: $('tableScroll'),
+    stats: $('stats'),
+    notice: $('notice'),
+    empty: $('empty'),
+    fType: $('fType'),
+    fMonth: $('fMonth'),
+    fStatus: $('fStatus'),
+    fStatusFace: $('fStatusFace'),
+    fSearch: $('fSearch'),
+    exportBtn: $('btnExport'),
+    exportCount: $('exportCount'),
+    saveState: $('saveState'),
+    toasts: $('toasts'),
+    tpl: $('rowTpl'),
+  };
+
+  const numberFormat = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function el(tag, className, text) {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function fmtAmount(v) {
+    if (v === null || v === undefined || v === '') return '';
+    return typeof v === 'number' ? numberFormat.format(v) : String(v);
+  }
+
+  // 带正负号的差额，0 显示为 “0”
+  function signed(n, format) {
+    const v = L.round2(n);
+    if (v === 0) return '0';
+    return (v > 0 ? '+' : '−') + format(Math.abs(v));
+  }
+
+  function reindex() {
+    const maps = L.recordMaps(state);
+    index.lm = maps.lm;
+    index.zm = maps.zm;
+    index.pm = new Map(state.pairs.map((p) => [p.id, p]));
+  }
+
+  function recordOf(side, id) {
+    return (side === 'ledger' ? index.lm : index.zm).get(id);
+  }
+
+  function saveSoon() {
+    global.clearTimeout(saveTimer);
+    saveTimer = global.setTimeout(persist, 300);
+  }
+
+  function saveNow() {
+    global.clearTimeout(saveTimer);
+    persist();
+  }
+
+  async function persist() {
+    const ok = await storage.save(state);
+    if (ok) {
+      els.saveState.textContent = '已自动保存 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      els.saveState.classList.remove('is-error');
+    } else {
+      els.saveState.textContent = '保存失败，请先导出结果';
+      els.saveState.classList.add('is-error');
+    }
+  }
+
+  // ---------- 渲染 ----------
+
+  function render() {
+    const hasData = state.pairs.length > 0;
+    els.empty.hidden = hasData;
+    els.scroll.hidden = !hasData;
+    renderOptions();
+    refresh();
+    updateSticky();
+  }
+
+  // 筛选条件或数据变化后，重新计算列表、统计和导出条数
+  function refresh() {
+    view = L.sortPairs(state, L.filterPairs(state, state.pairs, filters));
+    renderStats();
+    renderTable();
+    renderNotice();
+    updateExport();
+    fitScroll();
+  }
+
+  function fillSelect(select, options, current) {
+    select.replaceChildren(new Option('全部', ''), ...options.map(([value, label]) => new Option(label, value)));
+    select.value = options.some((o) => o[0] === current) ? current : '';
+    return select.value;
+  }
+
+  function renderOptions() {
+    const options = L.filterOptions(state);
+    filters.type = fillSelect(els.fType, options.types, filters.type);
+    filters.month = fillSelect(els.fMonth, options.months, filters.month);
+  }
+
+  function statCard(cls, title, totalText, items) {
+    const card = el('div', 'stat ' + cls);
+    const head = el('div', 'stat-head');
+    head.append(el('span', 'stat-title', title), el('span', 'stat-total', totalText));
+    const sub = el('div', 'stat-sub');
+    for (const [label, value, neg] of items) {
+      const span = el('span', '', label);
+      span.appendChild(el('b', neg ? 'is-neg' : '', value));
+      sub.appendChild(span);
+    }
+    card.append(head, sub);
+    return card;
+  }
+
+  function statusCard(s) {
+    const pending = s.status[''] || 0;
+    const card = el('div', 'stat stat-status');
+    const head = el('div', 'stat-head');
+    const total = s.total === 0 ? '暂无数据' : pending ? pending + ' 行待处理' : '全部已判定';
+    head.append(el('span', 'stat-title', '是否对应分布（点击可筛选）'), el('span', 'stat-total', total));
+    const chips = el('div', 'chips');
+    const list = [[L.NO_STATUS_FILTER, PENDING_LABEL]].concat(L.STATUSES.map((st) => [st, st]));
+    for (const [value, label] of list) {
+      const status = value === L.NO_STATUS_FILTER ? '' : value;
+      const count = s.status[status] || 0;
+      const chip = el('button', 'chip ' + STATUS_CLASS[status] + (filters.status === value ? ' is-active' : ''));
+      chip.type = 'button';
+      chip.dataset.status = value;
+      chip.dataset.zero = count ? '0' : '1';
+      chip.append(el('span', '', label), el('span', 'n', String(count)));
+      chips.appendChild(chip);
+    }
+    card.append(head, chips);
+    return card;
+  }
+
+  function renderStats() {
+    const s = L.stats(state, view);
+    const count = (n) => String(n);
+    els.stats.replaceChildren(
+      statCard('stat-ledger', '台账分成', s.ledger.count + ' 条', [
+        ['分成对账收入', fmtAmount(s.ledger.income)],
+        ['已收款金额', fmtAmount(s.ledger.received)],
+      ]),
+      statCard('stat-zhishu', '智数分成', s.zhishu.count + ' 条', [
+        ['分成对账收入', fmtAmount(s.zhishu.income)],
+        ['已收款金额', fmtAmount(s.zhishu.received)],
+      ]),
+      statCard('stat-diff', '差额（台账 − 智数）', signed(s.ledger.count - s.zhishu.count, count) + ' 条', [
+        ['分成对账收入', signed(s.ledger.income - s.zhishu.income, (n) => numberFormat.format(n)), true],
+        ['已收款金额', signed(s.ledger.received - s.zhishu.received, (n) => numberFormat.format(n)), true],
+      ]),
+      statusCard(s)
+    );
+  }
+
+  function displayValue(field, v) {
+    return L.AMOUNT_FIELDS.indexOf(field) >= 0 ? fmtAmount(v) : String(v === null || v === undefined ? '' : v);
+  }
+
+  // 高亮的行里，把两边不一致的单元格标出来
+  function fillCell(td, rec, field, diffFields) {
+    td.classList.toggle('is-empty', !rec);
+    td.classList.toggle('is-diff', !!(rec && diffFields && diffFields.has(field)));
+    if (!rec) {
+      td.textContent = '—';
+      td.title = '';
+      return;
+    }
+    const text = displayValue(field, rec[field]);
+    td.textContent = text;
+    td.title = text;
+  }
+
+  function fillRow(tr, pair) {
+    const ledger = pair.l !== null ? recordOf('ledger', pair.l) : null;
+    const zhishu = pair.z !== null ? recordOf('zhishu', pair.z) : null;
+    const pending = L.isPending(pair);
+    const diff = pending && ledger && zhishu ? new Set(L.diffFields(ledger, zhishu)) : null;
+    tr.className = pending ? 'is-pending' : '';
+    tr.dataset.id = pair.id;
+    for (let i = 0; i < L.FIELDS.length; i++) {
+      const field = L.FIELDS[i];
+      fillCell(tr.children[i], ledger, field, diff);
+      fillCell(tr.children[9 + i], zhishu, field, diff);
+    }
+    const select = tr.querySelector('.status-select');
+    select.value = pair.status;
+    const pill = tr.querySelector('.status-pill');
+    pill.className = 'status-pill ' + STATUS_CLASS[pair.status];
+    pill.firstElementChild.textContent = pair.status || PENDING_LABEL;
+    const hint = tr.querySelector('.side-hint');
+    if (ledger && zhishu) hint.textContent = '';
+    else hint.textContent = ledger ? '台账有，智数没有' : '智数有，台账没有';
+    tr.querySelector('.note-input').value = pair.note;
+  }
+
+  function buildRow(pair) {
+    const tr = els.tpl.content.firstElementChild.cloneNode(true);
+    fillRow(tr, pair);
+    return tr;
+  }
+
+  function renderTable() {
+    const frag = doc.createDocumentFragment();
+    for (const pair of view) frag.appendChild(buildRow(pair));
+    if (!view.length) {
+      const tr = doc.createElement('tr');
+      const td = el('td', 'no-match', '没有符合当前筛选条件的行。');
+      td.colSpan = L.FIELDS.length * 2 + 3;
+      const reset = el('button', 'link-btn', '重置筛选');
+      reset.type = 'button';
+      reset.addEventListener('click', resetFilters);
+      td.appendChild(reset);
+      tr.appendChild(td);
+      frag.appendChild(tr);
+    }
+    els.tbody.replaceChildren(frag);
+  }
+
+  // 只刷新某一行，避免整张表重绘
+  function refreshRow(pair) {
+    const tr = els.tbody.querySelector('tr[data-id="' + pair.id + '"]');
+    if (tr) tr.replaceWith(buildRow(pair));
+  }
+
+  function renderNotice() {
+    const pending = view.reduce((n, p) => n + (L.isPending(p) ? 1 : 0), 0);
+    els.notice.hidden = pending === 0;
+    if (!pending) return;
+    els.notice.replaceChildren(
+      el('b', '', pending + ' 行'),
+      doc.createTextNode('无法自动判定是否对应（黄色高亮）：只有一边有数据，或同时有多处差异。请在该行手动选择；需要修正数据时，点击单元格可以直接修改。')
+    );
+  }
+
+  function updateExport() {
+    els.exportBtn.disabled = view.length === 0;
+    els.exportCount.textContent = view.length ? '（' + view.length + ' 行）' : '';
+  }
+
+  // 让表格在页面内滚动，表头和筛选条件始终可见
+  function fitScroll() {
+    if (els.scroll.hidden) return;
+    const top = els.scroll.getBoundingClientRect().top;
+    els.scroll.style.maxHeight = Math.max(220, global.innerHeight - top - 16) + 'px';
+  }
+
+  // 左侧固定列的位置跟随实际列宽
+  function updateSticky() {
+    const ths = els.table.querySelectorAll('thead tr.cols th');
+    els.table.style.setProperty('--w1', ths[0].getBoundingClientRect().width + 'px');
+    els.table.style.setProperty('--w2', ths[1].getBoundingClientRect().width + 'px');
+  }
+
+  // ---------- 弹窗与提示 ----------
+
+  function dialog({ title, message, node, okText = '确定', cancelText = '取消', danger = false }) {
+    return new Promise((resolve) => {
+      const overlay = el('div', 'overlay');
+      const box = el('div', 'dialog');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      const body = el('div', 'dialog-body');
+      if (node) body.appendChild(node);
+      else if (message) body.appendChild(el('p', '', message));
+      const actions = el('div', 'dialog-actions');
+      const ok = el('button', 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), okText);
+      ok.type = 'button';
+      let cancel = null;
+      if (cancelText !== null) {
+        cancel = el('button', 'btn', cancelText);
+        cancel.type = 'button';
+        actions.appendChild(cancel);
+      }
+      actions.appendChild(ok);
+      box.append(el('h2', '', title), body, actions);
+      overlay.appendChild(box);
+
+      let closed = false;
+      const close = (value) => {
+        if (closed) return;
+        closed = true;
+        doc.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(value);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') close(false);
+      };
+      ok.addEventListener('click', () => close(true));
+      if (cancel) cancel.addEventListener('click', () => close(false));
+      overlay.addEventListener('mousedown', (e) => {
+        if (e.target === overlay) close(false);
+      });
+      doc.addEventListener('keydown', onKey);
+      doc.body.appendChild(overlay);
+      // 删除类的弹窗默认聚焦“取消”，避免回车误删
+      (danger && cancel ? cancel : ok).focus();
+    });
+  }
+
+  function toast(message, action) {
+    const item = el('div', 'toast', message);
+    if (action) {
+      const button = el('button', 'toast-action', action.label);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        item.remove();
+        action.onClick();
+      });
+      item.appendChild(button);
+    }
+    els.toasts.appendChild(item);
+    global.setTimeout(() => item.remove(), action ? 8000 : 4000);
+  }
+
+  // ---------- 筛选 ----------
+
+  function resetFilters() {
+    filters.type = '';
+    filters.month = '';
+    filters.status = '';
+    filters.q = '';
+    els.fSearch.value = '';
+    render();
+  }
+
+  // 是否对应筛选框显示的文字和颜色
+  function renderStatusFace() {
+    const status = filters.status === L.NO_STATUS_FILTER ? '' : filters.status;
+    const face = els.fStatusFace;
+    face.textContent = filters.status === '' ? '全部' : status || PENDING_LABEL;
+    face.className = 'select-face ' + (filters.status === '' ? '' : STATUS_CLASS[status]);
+  }
+
+  function bindFilters() {
+    els.fType.addEventListener('change', () => {
+      filters.type = els.fType.value;
+      refresh();
+    });
+    els.fMonth.addEventListener('change', () => {
+      filters.month = els.fMonth.value;
+      refresh();
+    });
+    els.fStatus.replaceChildren(
+      new Option('全部', ''),
+      new Option(PENDING_LABEL, L.NO_STATUS_FILTER),
+      ...L.STATUSES.map((st) => new Option(st, st))
+    );
+    els.fStatus.addEventListener('change', () => {
+      filters.status = els.fStatus.value;
+      renderStatusFace();
+      refresh();
+    });
+    let searchTimer = 0;
+    els.fSearch.addEventListener('input', () => {
+      global.clearTimeout(searchTimer);
+      searchTimer = global.setTimeout(() => {
+        filters.q = els.fSearch.value;
+        refresh();
+      }, 250);
+    });
+    doc.getElementById('btnReset').addEventListener('click', resetFilters);
+    els.stats.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      const value = chip.dataset.status;
+      filters.status = filters.status === value ? '' : value;
+      els.fStatus.value = filters.status;
+      renderStatusFace();
+      refresh();
+    });
+    global.addEventListener('resize', () => {
+      updateSticky();
+      fitScroll();
+    });
+  }
+
+  // ---------- 列表内操作 ----------
+
+  function beginEdit(td, pair) {
+    const side = td.dataset.side;
+    const field = td.dataset.field;
+    const rec = recordOf(side, side === 'ledger' ? pair.l : pair.z);
+    if (!rec) return;
+    const original = rec[field];
+    const input = doc.createElement('input');
+    input.className = 'cell-input';
+    input.type = 'text';
+    if (L.AMOUNT_FIELDS.indexOf(field) >= 0) input.inputMode = 'decimal';
+    input.value = original === null || original === undefined ? '' : String(original);
+    td.textContent = '';
+    td.title = '';
+    td.classList.add('is-editing');
+    td.appendChild(input);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      if (commit && L.normalizeValue(field, input.value) !== original) {
+        L.editRecord(state, side, rec.id, field, input.value);
+        saveSoon();
+        // 改了匹配字段时行会重新配对，索引和整张表都需要刷新
+        if (L.KEY_FIELDS.indexOf(field) >= 0) {
+          reindex();
+          refresh();
+          return;
+        }
+      }
+      refreshRow(pair);
+      renderStats();
+      renderNotice();
+      updateExport();
+    };
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') input.blur();
+      else if (e.key === 'Escape') finish(false);
+    });
+  }
+
+  async function confirmDelete(pair) {
+    const ledger = pair.l !== null ? recordOf('ledger', pair.l) : null;
+    const zhishu = pair.z !== null ? recordOf('zhishu', pair.z) : null;
+    const rec = ledger || zhishu;
+    const scope = ledger && zhishu ? '台账和智数两边的这条数据都会移除。' : ledger ? '只会移除台账的这条数据。' : '只会移除智数的这条数据。';
+    const ok = await dialog({
+      title: '删除这一行？',
+      message: '「' + rec.账单月份 + ' · ' + rec.门店名称 + ' · ' + rec.客户名称 + '」' + scope + '删除后可以在提示中撤销。',
+      okText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    const snapshot = L.deletePair(state, pair.id);
+    reindex();
+    saveSoon();
+    refresh();
+    toast('已删除 1 行', {
+      label: '撤销',
+      onClick: () => {
+        L.restorePair(state, snapshot);
+        reindex();
+        saveSoon();
+        refresh();
+      },
+    });
+  }
+
+  function bindTable() {
+    els.tbody.addEventListener('change', (e) => {
+      const tr = e.target.closest('tr');
+      if (!tr) return;
+      const pair = index.pm.get(tr.dataset.id);
+      if (e.target.matches('.status-select')) {
+        pair.status = e.target.value;
+        pair.manual = pair.status !== '';
+        saveSoon();
+        // 状态变化后这一行可能不再符合当前筛选
+        if (filters.type || filters.month || filters.status || filters.q) refresh();
+        else {
+          refreshRow(pair);
+          renderStats();
+          renderNotice();
+          updateExport();
+        }
+      } else if (e.target.matches('.note-input')) {
+        pair.note = e.target.value;
+        saveSoon();
+      }
+    });
+    els.tbody.addEventListener('input', (e) => {
+      if (!e.target.matches('.note-input')) return;
+      const pair = index.pm.get(e.target.closest('tr').dataset.id);
+      pair.note = e.target.value;
+      saveSoon();
+    });
+    els.tbody.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr');
+      if (!tr || !tr.dataset.id) return;
+      const pair = index.pm.get(tr.dataset.id);
+      const del = e.target.closest('.btn-del');
+      if (del) {
+        confirmDelete(pair);
+        return;
+      }
+      const td = e.target.closest('td[data-field]');
+      if (!td || td.querySelector('input')) return;
+      // 上一个单元格的编辑提交后这一行可能已被替换，按位置找到当前的单元格
+      const position = Array.prototype.indexOf.call(td.parentElement.children, td);
+      const current = els.tbody.querySelector('tr[data-id="' + tr.dataset.id + '"]');
+      const live = current && current.children[position];
+      if (live && !live.classList.contains('is-empty')) beginEdit(live, pair);
+    });
+  }
+
+  // ---------- 导入 ----------
+
+  function pickFile() {
+    return new Promise((resolve) => {
+      const input = doc.createElement('input');
+      input.type = 'file';
+      input.accept = '.xlsx,.xls,.csv';
+      let settled = false;
+      const done = (file) => {
+        if (settled) return;
+        settled = true;
+        global.removeEventListener('focus', onFocus);
+        resolve(file);
+      };
+      // 旧版浏览器取消选择时不触发 cancel 事件，用窗口重新获得焦点来兜底
+      const onFocus = () => {
+        global.setTimeout(() => done(input.files[0] || null), 300);
+      };
+      input.addEventListener('change', () => done(input.files[0] || null));
+      input.addEventListener('cancel', () => done(null));
+      global.addEventListener('focus', onFocus);
+      input.click();
+    });
+  }
+
+  // 把解析好的数据导入到某一边，返回是否导入成功
+  async function importRows(side, rows, meta) {
+    const label = L.SIDE_LABEL[side];
+    if (!rows.length) {
+      await dialog({ title: '没有可导入的数据', message: '文件中没有识别到数据行，请检查表格内容。', cancelText: null });
+      return false;
+    }
+    const duplicate = L.countDuplicates(state, side, rows);
+    const fresh = rows.length - duplicate;
+    const list = doc.createElement('dl');
+    const add = (term, value) => list.append(el('dt', '', term), el('dd', '', value));
+    add('数据来源', meta && meta.fileName ? meta.fileName : '导入的数据');
+    if (meta && meta.sheetName) add('工作表', meta.sheetName);
+    add('识别到的数据', rows.length + ' 行');
+    if (duplicate) add('与已有数据相同', duplicate + ' 行，自动跳过');
+    add('本次导入', fresh + ' 行');
+    const ok = await dialog({
+      title: '导入' + label + '分成明细',
+      node: list,
+      okText: fresh ? '确认导入' : '关闭',
+      cancelText: fresh ? '取消' : null,
+    });
+    if (!ok || !fresh) return false;
+
+    const result = L.addRecords(state, side, rows);
+    reindex();
+    saveSoon();
+    render();
+    let message =
+      label + '分成已导入 ' + result.added + ' 行：' + result.matched + ' 行已与另一边匹配，' + result.unmatched + ' 行暂时只有一边有数据。';
+    if (result.skipped) message += '另有 ' + result.skipped + ' 行与已有数据相同，已跳过。';
+    toast(message);
+    return true;
+  }
+
+  async function importFromPicker(side) {
+    const file = await pickFile();
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = await IO.parseFile(file);
+    } catch (e) {
+      await dialog({ title: '无法导入这个文件', message: e.message, cancelText: null });
+      return;
+    }
+    await importRows(side, parsed.rows, { fileName: file.name, sheetName: parsed.sheetName });
+  }
+
+  // ---------- 导出与清空 ----------
+
+  async function exportFile() {
+    if (!view.length) return;
+    const pending = view.filter(L.isPending).length;
+    if (pending) {
+      const ok = await dialog({
+        title: '还有未选择是否对应的行',
+        message: '本次导出的 ' + view.length + ' 行中有 ' + pending + ' 行没有选择是否对应，导出后这些行的“是否对应”为空。仍要导出吗？',
+        okText: '仍要导出',
+      });
+      if (!ok) return;
+    }
+    const result = IO.buildWorkbook(state, view);
+    global.XLSX.writeFile(result.wb, result.fileName);
+    toast('已导出 ' + result.rowCount + ' 行：' + result.fileName);
+  }
+
+  async function clearAll() {
+    if (!state.pairs.length) {
+      toast('当前没有数据');
+      return;
+    }
+    const ok = await dialog({
+      title: '清空全部数据？',
+      message: '台账和智数的全部导入数据，以及所有是否对应的选择和备注都会被删除，无法恢复。请确认已经导出了需要保留的结果。',
+      okText: '清空',
+      danger: true,
+    });
+    if (!ok) return;
+    state = L.emptyState();
+    reindex();
+    saveNow();
+    render();
+    toast('已清空全部数据');
+  }
+
+  // ---------- 启动 ----------
+
+  async function boot() {
+    const saved = L.hydrate(await storage.load());
+    if (saved) state = saved;
+    reindex();
+
+    const tplSelect = els.tpl.content.querySelector('.status-select');
+    tplSelect.replaceChildren(new Option(PENDING_LABEL, ''), ...L.STATUSES.map((st) => new Option(st, st)));
+
+    doc.getElementById('btnImportLedger').addEventListener('click', () => importFromPicker('ledger'));
+    doc.getElementById('btnImportLedgerEmpty').addEventListener('click', () => importFromPicker('ledger'));
+    doc.getElementById('btnImportZhishu').addEventListener('click', () => importFromPicker('zhishu'));
+    doc.getElementById('btnImportZhishuEmpty').addEventListener('click', () => importFromPicker('zhishu'));
+    els.exportBtn.addEventListener('click', exportFile);
+    doc.getElementById('btnClear').addEventListener('click', clearAll);
+    bindFilters();
+    bindTable();
+
+    render();
+    if (saved) {
+      els.saveState.textContent = '已恢复上次保存的数据';
+      saveSoon();
+    }
+  }
+
+  storage.init().then(boot);
+
+  global.SC.app = {
+    importRows,
+    buildExport: () => IO.buildWorkbook(state, view),
+  };
+})(window);
