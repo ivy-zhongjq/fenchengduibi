@@ -12,7 +12,8 @@
   const RELAXED_KEY_FIELDS = ['分成类型', '账单月份', '门店名称'];
   // “匹配”后面带的是 U+2705 和 U+FE0F，与需求中的选项文字保持一致。
   const MATCHED = '匹配\u2705\uFE0F';
-  const STATUSES = ['改已收款', '改分成款', '改分成款和已收款', '漏（补整条数据）', '改业务员', '改客户名称', MATCHED];
+  const MISSING = '漏（补整条数据）';
+  const STATUSES = ['改已收款', '改分成款', '改分成款和已收款', MISSING, '改业务员', '改客户名称', MATCHED];
   const SIDES = ['ledger', 'zhishu'];
   const SIDE_LABEL = { ledger: '台账', zhishu: '智数' };
   const NO_STATUS_FILTER = '__empty__';
@@ -137,6 +138,13 @@
     return pair.status === '';
   }
 
+  // 台账有数据而智数没有的行，没有人工选择过时默认按“漏（补整条数据）”处理。
+  function applyMissingDefault(state) {
+    for (const p of state.pairs) {
+      if (p.l !== null && p.z === null && !p.manual && p.status === '') p.status = MISSING;
+    }
+  }
+
   // ---------- 数据结构 ----------
 
   function emptyState() {
@@ -152,7 +160,7 @@
         for (const f of AMOUNT_FIELDS) if (rec[f] === null) rec[f] = 0;
         return rec;
       });
-    return {
+    const result = {
       v: 1,
       seq: saved.seq || 0,
       ledger: fixAmounts(saved.ledger),
@@ -166,6 +174,8 @@
         note: p.note || '',
       })),
     };
+    applyMissingDefault(result);
+    return result;
   }
 
   function nextId(state, prefix) {
@@ -326,6 +336,7 @@
       if (!handled.has(r.id) && !mz.has(r.id)) state.pairs.push(emptyPair(state, null, r.id));
     }
     applySourceNotes(state);
+    applyMissingDefault(state);
     return { formed };
   }
 
@@ -595,6 +606,7 @@
     KEY_FIELDS,
     STATUSES,
     MATCHED,
+    MISSING,
     SIDES,
     SIDE_LABEL,
     NO_STATUS_FILTER,

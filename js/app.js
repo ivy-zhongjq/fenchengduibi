@@ -365,7 +365,7 @@
     if (!pending) return;
     els.notice.replaceChildren(
       el('b', '', pending + ' 行'),
-      doc.createTextNode('无法自动判定是否对应（黄色高亮）：只有一边有数据，或同时有多处差异。请在该行手动选择；需要修正数据时，点击单元格可以直接修改。')
+      doc.createTextNode('无法自动判定是否对应（黄色高亮）：只有智数有数据，或同时有多处差异。请在该行手动选择；需要修正数据时，点击单元格可以直接修改。')
     );
   }
 
@@ -592,7 +592,8 @@
       const pair = index.pm.get(tr.dataset.id);
       if (e.target.matches('.status-select')) {
         pair.status = e.target.value;
-        pair.manual = pair.status !== '';
+        // 人工选择过就记为人工，包括主动改回“未选择”
+        pair.manual = true;
         saveSoon();
         // 状态变化后这一行可能不再符合当前筛选
         if (filters.type || filters.month || filters.status || filters.q) refresh();
