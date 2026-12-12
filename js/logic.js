@@ -1,0 +1,638 @@
+/*!
+ * 分成对比工具 - 核心逻辑
+ * 负责数据归一化、是否对应判定、两步匹配、编辑删除和筛选统计。
+ * 不依赖 DOM，可在浏览器和 Node 中运行。
+ */
+(function (root) {
+  'use strict';
+
+  const FIELDS = ['分成类型', '账单月份', '门店名称', '客户名称', '分成对账收入', '已收款金额', '业务员'];
+  const AMOUNT_FIELDS = ['分成对账收入', '已收款金额'];
+  const KEY_FIELDS = ['分成类型', '账单月份', '门店名称', '客户名称'];
+  const RELAXED_KEY_FIELDS = ['分成类型', '账单月份', '门店名称'];
+  // “匹配”后面带的是 U+2705 和 U+FE0F，与需求中的选项文字保持一致。
+  const MATCHED = '匹配\u2705\uFE0F';
+  const STATUSES = ['改已收款', '改分成款', '改分成款和已收款', '漏（补整条数据）', '改业务员', '改客户名称', MATCHED];
+  const SIDES = ['ledger', 'zhishu'];
+  const SIDE_LABEL = { ledger: '台账', zhishu: '智数' };
+  const NO_STATUS_FILTER = '__empty__';
+
+  // 两边差异的字段组合与“是否对应”的对应关系；不在表内的组合视为无法判定。
+  const JUDGE_MAP = {
+    '已收款金额': '改已收款',
+    '分成对账收入': '改分成款',
+    '分成对账收入|已收款金额': '改分成款和已收款',
+    '业务员': '改业务员',
+    '客户名称': '改客户名称',
+  };
+
+  // ---------- 归一化 ----------
+
+  function normText(v) {
+    if (v === null || v === undefined) return '';
+    return String(v).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  }
+
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  // 解析各种写法的账单月份，返回 [年, 月]；无法识别时返回 null。
+  function monthParts(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      if (Number.isInteger(v) && v >= 190001 && v <= 219912) {
+        const y = Math.floor(v / 100);
+        const m = v % 100;
+        return m >= 1 && m <= 12 ? [y, m] : null;
+      }
+      if (v >= 20000 && v < 80000) return excelSerialToYM(v);
+      return null;
+    }
+    const s = String(v === null || v === undefined ? '' : v).trim();
+    if (!s) return null;
+    let m = /^(\d{4})(\d{2})$/.exec(s);
+    if (m) {
+      const mo = Number(m[2]);
+      return mo >= 1 && mo <= 12 ? [Number(m[1]), mo] : null;
+    }
+    m = /^(\d{4})\D+(\d{1,2})(?:\D.*)?$/.exec(s);
+    if (m) {
+      const mo = Number(m[2]);
+      return mo >= 1 && mo <= 12 ? [Number(m[1]), mo] : null;
+    }
+    return null;
+  }
+
+  function excelSerialToYM(serial) {
+    // Excel 日期序列号 25569 对应 1970-01-01。
+    const d = new Date(Math.floor(serial - 25569) * 86400000);
+    return [d.getUTCFullYear(), d.getUTCMonth() + 1];
+  }
+
+  function monthKey(v) {
+    const p = monthParts(v);
+    return p ? 'm:' + p[0] + '-' + String(p[1]).padStart(2, '0') : 't:' + normText(v);
+  }
+
+  // 账单月份的展示值：能识别的统一成 YYYY-MM，识别不了的保留原文。
+  function canonMonth(v) {
+    const p = monthParts(v);
+    return p ? p[0] + '-' + String(p[1]).padStart(2, '0') : String(v === null || v === undefined ? '' : v).trim();
+  }
+
+  // 金额解析：数字或常见文本写法返回数字，空值按 0 处理，无法解析时返回原文本。
+  function parseAmount(v) {
+    if (v === null || v === undefined) return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? round2(v) : v;
+    let s = String(v).normalize('NFKC').trim();
+    if (!s) return 0;
+    let negative = false;
+    if (/^\(.*\)$/.test(s)) {
+      negative = true;
+      s = s.slice(1, -1).trim();
+    }
+    s = s.replace(/[,，\s]/g, '').replace(/[¥￥$]/g, '').replace(/元$/, '');
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)) return String(v).trim();
+    const n = parseFloat(s);
+    return round2(negative ? -Math.abs(n) : n);
+  }
+
+  // 用于比较的金额键：按“分”取整，避免小数误差；空值与 0 视为相同。
+  function amtKey(v) {
+    if (v === null || v === undefined || v === '') return 'n0';
+    if (typeof v === 'number') return Number.isFinite(v) ? 'n' + Math.round(v * 100) : 'x' + String(v);
+    const n = parseAmount(v);
+    return typeof n === 'number' ? 'n' + Math.round(n * 100) : 't' + normText(v);
+  }
+
+  function fieldKey(field, v) {
+    if (field === '账单月份') return monthKey(v);
+    if (AMOUNT_FIELDS.indexOf(field) >= 0) return amtKey(v);
+    return 't' + normText(v);
+  }
+
+  function diffFields(a, b) {
+    return FIELDS.filter((f) => fieldKey(f, a[f]) !== fieldKey(f, b[f]));
+  }
+
+  // 字段存入记录前的整理：金额转成数字（空值为 0，无法解析保留原文），
+  // 账单月份统一成 YYYY-MM，文本去掉首尾空格。
+  function normalizeValue(field, v) {
+    if (AMOUNT_FIELDS.indexOf(field) >= 0) return parseAmount(v);
+    if (field === '账单月份') return canonMonth(v);
+    return String(v === null || v === undefined ? '' : v).trim();
+  }
+
+  // ---------- 是否对应判定 ----------
+
+  // 两边都有数据时按差异判定；差异组合不在 JUDGE_MAP 中视为无法判定，返回空字符串。
+  function judge(a, b) {
+    if (!a || !b) return '';
+    const d = diffFields(a, b);
+    if (d.length === 0) return MATCHED;
+    return JUDGE_MAP[d.join('|')] || '';
+  }
+
+  function isPending(pair) {
+    return pair.status === '';
+  }
+
+  // ---------- 数据结构 ----------
+
+  function emptyState() {
+    return { v: 1, seq: 0, ledger: [], zhishu: [], pairs: [] };
+  }
+
+  function hydrate(saved) {
+    if (!saved || !Array.isArray(saved.ledger) || !Array.isArray(saved.zhishu) || !Array.isArray(saved.pairs)) return null;
+    // 旧版本把表格里的空金额存成 null，读取时按 0 处理。
+    const fixAmounts = (list) =>
+      list.map((r) => {
+        const rec = Object.assign({}, r);
+        for (const f of AMOUNT_FIELDS) if (rec[f] === null) rec[f] = 0;
+        return rec;
+      });
+    return {
+      v: 1,
+      seq: saved.seq || 0,
+      ledger: fixAmounts(saved.ledger),
+      zhishu: fixAmounts(saved.zhishu),
+      pairs: saved.pairs.map((p) => ({
+        id: p.id,
+        l: p.l || null,
+        z: p.z || null,
+        status: p.status || '',
+        manual: !!p.manual,
+        note: p.note || '',
+      })),
+    };
+  }
+
+  function nextId(state, prefix) {
+    state.seq += 1;
+    return prefix + state.seq;
+  }
+
+  // 来源表格里一行的备注；表格没有备注列或这一格为空时是空字符串。
+  function sourceNote(row) {
+    return row && row.备注 !== undefined && row.备注 !== null ? String(row.备注).trim() : '';
+  }
+
+  // 新建一条明细记录。values 需要包含 FIELDS 中的 7 个字段；
+  // values.备注 是来源表格里这一行的备注，配对后写进备注栏。
+  function createRecord(state, values) {
+    const rec = { id: nextId(state, 'r') };
+    for (const f of FIELDS) rec[f] = values[f];
+    rec.备注 = sourceNote(values);
+    return rec;
+  }
+
+  function emptyPair(state, l, z) {
+    return { id: nextId(state, 'p'), l, z, status: '', manual: false, note: '' };
+  }
+
+  function joinNotes(a, b) {
+    return [a, b].filter(Boolean).join('；');
+  }
+
+  // 一条记录的内容签名，用于判断两行数据是否完全相同。
+  function signature(rec) {
+    return FIELDS.map((f) => fieldKey(f, rec[f])).join('\u0001');
+  }
+
+  function recordMaps(state) {
+    const lm = new Map();
+    const zm = new Map();
+    for (const r of state.ledger) lm.set(r.id, r);
+    for (const r of state.zhishu) zm.set(r.id, r);
+    return { lm, zm };
+  }
+
+  function pairMaps(state) {
+    const ml = new Map();
+    const mz = new Map();
+    for (const p of state.pairs) {
+      if (p.l) ml.set(p.l, p);
+      if (p.z) mz.set(p.z, p);
+    }
+    return { ml, mz };
+  }
+
+  function pairOf(state, side, recId) {
+    for (const p of state.pairs) {
+      if (side === 'ledger' ? p.l === recId : p.z === recId) return p;
+    }
+    return null;
+  }
+
+  // ---------- 匹配 ----------
+
+  // 在同一组键值相同的记录之间配对：优先配上差异最少的两边记录。
+  function pairByKey(out, used, listL, listZ, keyFields) {
+    const keyOf = (r) => keyFields.map((f) => fieldKey(f, r[f])).join('\u0001');
+    const groupsL = new Map();
+    const groupsZ = new Map();
+    for (const r of listL) {
+      if (used.has(r.id)) continue;
+      const k = keyOf(r);
+      if (!groupsL.has(k)) groupsL.set(k, []);
+      groupsL.get(k).push(r);
+    }
+    for (const r of listZ) {
+      if (used.has(r.id)) continue;
+      const k = keyOf(r);
+      if (!groupsZ.has(k)) groupsZ.set(k, []);
+      groupsZ.get(k).push(r);
+    }
+    for (const [k, zs] of groupsZ) {
+      const ls = groupsL.get(k);
+      if (!ls) continue;
+      const taken = new Set();
+      const diffs = ls.map((l) => zs.map((z) => diffFields(l, z).length));
+      for (let target = 0; target <= FIELDS.length; target++) {
+        for (let i = 0; i < ls.length; i++) {
+          if (taken.has(ls[i].id)) continue;
+          for (let j = 0; j < zs.length; j++) {
+            if (taken.has(zs[j].id)) continue;
+            if (diffs[i][j] !== target) continue;
+            taken.add(ls[i].id);
+            taken.add(zs[j].id);
+            used.add(ls[i].id);
+            used.add(zs[j].id);
+            out.push([ls[i], zs[j]]);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 给尚未配上两边的记录重新匹配：
+  // 1. 先按 分成类型+账单月份+门店名称+客户名称 严格配对；
+  // 2. 剩下的再放宽客户名称，按 分成类型+账单月份+门店名称 第二次配对；
+  // 3. 仍然没有对应的记录保持单边一行，是否对应留空等待人工选择。
+  // 已经两边配好的行不会被改动。
+  function matchFree(state) {
+    const { ml, mz } = pairMaps(state);
+    const freeL = state.ledger.filter((r) => {
+      const p = ml.get(r.id);
+      return !p || p.z === null;
+    });
+    const freeZ = state.zhishu.filter((r) => {
+      const p = mz.get(r.id);
+      return !p || p.l === null;
+    });
+
+    const found = [];
+    const used = new Set();
+    pairByKey(found, used, freeL, freeZ, KEY_FIELDS);
+    const restL = freeL.filter((r) => !used.has(r.id));
+    const restZ = freeZ.filter((r) => !used.has(r.id));
+    pairByKey(found, used, restL, restZ, RELAXED_KEY_FIELDS);
+
+    const handled = new Set();
+    let formed = 0;
+    for (const [l, z] of found) {
+      const pl = ml.get(l.id);
+      const pz = mz.get(z.id);
+      let pair;
+      if (pl && pz) {
+        // 两边原本各是一条单边行，合并到台账那一侧的行上。
+        pair = pl;
+        pair.z = z.id;
+        pair.note = joinNotes(pl.note, pz.note);
+        state.pairs.splice(state.pairs.indexOf(pz), 1);
+      } else if (pl) {
+        pair = pl;
+        pair.z = z.id;
+      } else if (pz) {
+        pair = pz;
+        pair.l = l.id;
+      } else {
+        pair = emptyPair(state, l.id, z.id);
+        state.pairs.push(pair);
+      }
+      pair.status = judge(l, z);
+      pair.manual = false;
+      handled.add(l.id);
+      handled.add(z.id);
+      formed += 1;
+    }
+
+    for (const r of freeL) {
+      if (!handled.has(r.id) && !ml.has(r.id)) state.pairs.push(emptyPair(state, r.id, null));
+    }
+    for (const r of freeZ) {
+      if (!handled.has(r.id) && !mz.has(r.id)) state.pairs.push(emptyPair(state, null, r.id));
+    }
+    applySourceNotes(state);
+    return { formed };
+  }
+
+  // 把两边记录带来的来源备注写进所在行的备注栏，先台账后智数。
+  // 备注栏里已经有同样的一段时不再重复；每条记录的备注只写一次，之后可以随意修改。
+  function applySourceNotes(state) {
+    const { lm, zm } = recordMaps(state);
+    for (const p of state.pairs) {
+      const recs = [];
+      if (p.l !== null) recs.push(lm.get(p.l));
+      if (p.z !== null) recs.push(zm.get(p.z));
+      for (const r of recs) {
+        const remark = r && r.备注;
+        if (!remark) continue;
+        if (p.note.split('；').indexOf(remark) < 0) p.note = joinNotes(p.note, remark);
+        r.备注 = '';
+      }
+    }
+  }
+
+  // ---------- 导入 ----------
+
+  function countDuplicates(state, side, rows) {
+    const existing = new Set(state[side].map(signature));
+    let n = 0;
+    for (const row of rows) if (existing.has(signature(row))) n += 1;
+    return n;
+  }
+
+  // 追加导入：与已有数据完全相同的行跳过，其余加入后参与匹配。
+  // 每种内容的第一条记录，用于识别重复行。
+  function firstBySignature(list) {
+    const m = new Map();
+    for (const r of list) {
+      const sig = signature(r);
+      if (!m.has(sig)) m.set(sig, r);
+    }
+    return m;
+  }
+
+  // 重复行里有多少行带着列表中还没有的备注，导入前用于提示。
+  function countNoteUpdates(state, side, rows) {
+    const existing = firstBySignature(state[side]);
+    const pm = pairMaps(state)[side === 'ledger' ? 'ml' : 'mz'];
+    let n = 0;
+    for (const row of rows) {
+      const rec = existing.get(signature(row));
+      const remark = sourceNote(row);
+      const pair = rec ? pm.get(rec.id) : null;
+      if (pair && remark && pair.note.split('；').indexOf(remark) < 0) n += 1;
+    }
+    return n;
+  }
+
+  // 追加导入：与已有数据完全相同的行跳过，其余加入后参与匹配。
+  // 重复行带来的备注仍然补到列表里已有的那一行上。
+  function addRecords(state, side, rows) {
+    const existing = firstBySignature(state[side]);
+    const added = [];
+    let skipped = 0;
+    for (const row of rows) {
+      const dup = existing.get(signature(row));
+      if (dup) {
+        skipped += 1;
+        dup.备注 = joinNotes(sourceNote(dup), sourceNote(row));
+        continue;
+      }
+      const rec = createRecord(state, row);
+      state[side].push(rec);
+      added.push(rec.id);
+    }
+    matchFree(state);
+    const { ml, mz } = pairMaps(state);
+    let matched = 0;
+    for (const id of added) {
+      const p = side === 'ledger' ? ml.get(id) : mz.get(id);
+      if (p && p.l !== null && p.z !== null) matched += 1;
+    }
+    return { added: added.length, skipped, matched, unmatched: added.length - matched };
+  }
+
+  // ---------- 编辑 ----------
+
+  // 修改一条记录的字段。
+  // 改金额或业务员：两边都有数据的行按新数据重新判定，单边行保留人工选择的是否对应。
+  // 改匹配字段（分成类型、账单月份、门店名称、客户名称）：这条记录重新参与匹配。
+  function editRecord(state, side, recId, field, value) {
+    const rec = state[side].find((r) => r.id === recId);
+    if (!rec || FIELDS.indexOf(field) < 0) return false;
+    rec[field] = normalizeValue(field, value);
+    let pair = pairOf(state, side, recId);
+    if (KEY_FIELDS.indexOf(field) < 0) {
+      if (pair.l !== null && pair.z !== null) {
+        pair.status = judge(state.ledger.find((r) => r.id === pair.l), state.zhishu.find((r) => r.id === pair.z));
+        pair.manual = false;
+      }
+      return true;
+    }
+
+    const saved = { status: pair.status, manual: pair.manual, note: pair.note };
+    if (side === 'ledger') pair.l = null;
+    else pair.z = null;
+    if (pair.l === null && pair.z === null) {
+      state.pairs.splice(state.pairs.indexOf(pair), 1);
+    } else {
+      // 原来配对的另一边变成了单边行，无法判定，留空等待人工选择。
+      pair.status = '';
+      pair.manual = false;
+    }
+    matchFree(state);
+    const oldPair = pair;
+    pair = pairOf(state, side, recId);
+    // 这条记录并入其它行时带上原来的备注；改完仍配回原来那一行时备注已经在该行上。
+    if (pair && pair !== oldPair) {
+      pair.note = joinNotes(pair.note, saved.note);
+      // 改完仍然只有一边有数据时，保留之前人工选择的是否对应。
+      if ((pair.l === null || pair.z === null) && saved.manual) {
+        pair.status = saved.status;
+        pair.manual = true;
+      }
+    }
+    return true;
+  }
+
+  // ---------- 删除与恢复 ----------
+
+  // 删除整行：台账和智数两边的这条数据一起移除。返回可用于恢复的快照。
+  function deletePair(state, pairId) {
+    const index = state.pairs.findIndex((p) => p.id === pairId);
+    if (index < 0) return null;
+    const pair = state.pairs[index];
+    const snap = { pair, pairIndex: index, ledger: null, zhishu: null };
+    state.pairs.splice(index, 1);
+    for (const side of SIDES) {
+      const recId = side === 'ledger' ? pair.l : pair.z;
+      if (recId === null) continue;
+      const i = state[side].findIndex((r) => r.id === recId);
+      snap[side] = { index: i, rec: state[side][i] };
+      state[side].splice(i, 1);
+    }
+    return snap;
+  }
+
+  function restorePair(state, snap) {
+    if (!snap) return;
+    for (const side of SIDES) {
+      if (!snap[side]) continue;
+      const i = Math.min(snap[side].index, state[side].length);
+      state[side].splice(i, 0, snap[side].rec);
+    }
+    const i = Math.min(snap.pairIndex, state.pairs.length);
+    state.pairs.splice(i, 0, snap.pair);
+  }
+
+  // ---------- 筛选、排序、统计、导出 ----------
+
+  function filterOptions(state) {
+    const types = new Map();
+    const months = new Map();
+    for (const side of SIDES) {
+      for (const r of state[side]) {
+        const tk = normText(r.分成类型);
+        if (tk && !types.has(tk)) types.set(tk, r.分成类型);
+        const mk = monthKey(r.账单月份);
+        if (!months.has(mk)) months.set(mk, mk.startsWith('m:') ? mk.slice(2) : String(r.账单月份).trim());
+      }
+    }
+    const typeList = [...types].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'zh-Hans-CN'));
+    const monthList = [...months].sort((a, b) => a[0].localeCompare(b[0]));
+    return { types: typeList, months: monthList };
+  }
+
+  // 按筛选条件过滤行。下拉条件任一边的数据满足即命中，搜索同时匹配门店名称、客户名称、业务员。
+  function filterPairs(state, pairs, f) {
+    const { lm, zm } = recordMaps(state);
+    return pairs.filter((pair) => {
+      const recs = [];
+    if (pair.l !== null && lm.get(pair.l)) recs.push(lm.get(pair.l));
+    if (pair.z !== null && zm.get(pair.z)) recs.push(zm.get(pair.z));
+      if (!recs.length) return false;
+      if (f.type && !recs.some((r) => normText(r.分成类型) === f.type)) return false;
+      if (f.month && !recs.some((r) => monthKey(r.账单月份) === f.month)) return false;
+      if (f.status === NO_STATUS_FILTER) {
+        if (pair.status !== '') return false;
+      } else if (f.status && pair.status !== f.status) {
+        return false;
+      }
+      const q = normText(f.q);
+      if (q) {
+        const hit = recs.some((r) => ['门店名称', '客户名称', '业务员'].some((k) => normText(r[k]).includes(q)));
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }
+
+  function sortKey(r) {
+    return [monthKey(r.账单月份), normText(r.门店名称), normText(r.客户名称), normText(r.分成类型)];
+  }
+
+  // 按账单月份、门店名称、客户名称、分成类型排序。
+  function sortPairs(state, pairs) {
+    const { lm, zm } = recordMaps(state);
+    return pairs
+      .map((p) => {
+        const r = (p.l !== null && lm.get(p.l)) || (p.z !== null && zm.get(p.z)) || null;
+        return { p, k: r ? sortKey(r) : ['', '', '', ''] };
+      })
+      .sort((a, b) => {
+        for (let i = 0; i < a.k.length; i++) {
+          const c = a.k[i].localeCompare(b.k[i], 'zh-Hans-CN');
+          if (c) return c;
+        }
+        return 0;
+      })
+      .map((x) => x.p);
+  }
+
+  function cents(v) {
+    const k = amtKey(v);
+    return k.charAt(0) === 'n' ? Number(k.slice(1)) : 0;
+  }
+
+  // 统计一组行：两边的条数与金额合计、是否对应各类的条数。金额以“元”为单位返回。
+  function stats(state, pairs) {
+    const s = {
+      total: pairs.length,
+      ledger: { count: 0, income: 0, received: 0 },
+      zhishu: { count: 0, income: 0, received: 0 },
+      status: {},
+    };
+    const { lm, zm } = recordMaps(state);
+    for (const p of pairs) {
+      const l = p.l !== null ? lm.get(p.l) : null;
+      const z = p.z !== null ? zm.get(p.z) : null;
+      if (l) {
+        s.ledger.count += 1;
+        s.ledger.income += cents(l.分成对账收入);
+        s.ledger.received += cents(l.已收款金额);
+      }
+      if (z) {
+        s.zhishu.count += 1;
+        s.zhishu.income += cents(z.分成对账收入);
+        s.zhishu.received += cents(z.已收款金额);
+      }
+      s.status[p.status] = (s.status[p.status] || 0) + 1;
+    }
+    for (const side of SIDES) {
+      s[side].income /= 100;
+      s[side].received /= 100;
+    }
+    return s;
+  }
+
+  // 导出行：取台账的值；只有智数有数据的行取智数的值。
+  function exportRows(state, pairs) {
+    const { lm, zm } = recordMaps(state);
+    return pairs.map((p) => {
+      const r = (p.l !== null && lm.get(p.l)) || (p.z !== null && zm.get(p.z));
+      return FIELDS.map((f) => r[f]).concat([p.status, p.note]);
+    });
+  }
+
+  const api = {
+    FIELDS,
+    AMOUNT_FIELDS,
+    KEY_FIELDS,
+    STATUSES,
+    MATCHED,
+    SIDES,
+    SIDE_LABEL,
+    NO_STATUS_FILTER,
+    normText,
+    round2,
+    monthParts,
+    monthKey,
+    canonMonth,
+    parseAmount,
+    normalizeValue,
+    amtKey,
+    fieldKey,
+    diffFields,
+    judge,
+    isPending,
+    emptyState,
+    hydrate,
+    createRecord,
+    signature,
+    recordMaps,
+    pairMaps,
+    matchFree,
+    countDuplicates,
+    countNoteUpdates,
+    addRecords,
+    editRecord,
+    deletePair,
+    restorePair,
+    filterOptions,
+    filterPairs,
+    sortPairs,
+    stats,
+    exportRows,
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else {
+    root.SC = root.SC || {};
+    root.SC.logic = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
