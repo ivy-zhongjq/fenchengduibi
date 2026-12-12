@@ -1,6 +1,6 @@
 /*!
  * 分成对比工具 - 核心逻辑
- * 负责数据归一化、是否对应判定、两步匹配、编辑删除和筛选统计。
+ * 负责数据归一化、是否对应判定、分步匹配、编辑删除和筛选统计。
  * 不依赖 DOM，可在浏览器和 Node 中运行。
  */
 (function (root) {
@@ -9,23 +9,35 @@
   const FIELDS = ['分成类型', '账单月份', '门店名称', '客户名称', '分成对账收入', '已收款金额', '业务员'];
   const AMOUNT_FIELDS = ['分成对账收入', '已收款金额'];
   const KEY_FIELDS = ['分成类型', '账单月份', '门店名称', '客户名称'];
-  const RELAXED_KEY_FIELDS = ['分成类型', '账单月份', '门店名称'];
+  // 匹配时依次放宽的四组键。后两组不看分成类型：智数的分成类型写得不规范时，
+  // 也能和台账的同一行配上，再判为“改分成类型”。
+  const MATCH_KEY_FIELDS = [
+    KEY_FIELDS,
+    ['分成类型', '账单月份', '门店名称'],
+    ['账单月份', '门店名称', '客户名称'],
+    ['账单月份', '门店名称'],
+  ];
   // “匹配”后面带的是 U+2705 和 U+FE0F，与需求中的选项文字保持一致。
   const MATCHED = '匹配\u2705\uFE0F';
   const MISSING = '漏（补整条数据）';
-  const STATUSES = ['改已收款', '改分成款', '改分成款和已收款', MISSING, '改业务员', '改客户名称', MATCHED];
+  const STATUSES = ['改已收款', '改分成款', '改分成类型', MISSING, '改业务员', '改客户名称', MATCHED];
+  // 两边不一致的字段对应的选项。分成类型以台账的为准。
+  const FIELD_STATUS = {
+    分成类型: '改分成类型',
+    客户名称: '改客户名称',
+    分成对账收入: '改分成款',
+    已收款金额: '改已收款',
+    业务员: '改业务员',
+  };
+  // “是否对应”可以同时选多个选项，用顿号连接。
+  const STATUS_SEP = '、';
+  // “改…”这几项可以多选，顺序与表格的列一致；“匹配”和“漏”只能单独选择。
+  const CHANGE_STATUSES = FIELDS.map((f) => FIELD_STATUS[f]).filter(Boolean);
+  const SINGLE_STATUSES = [MATCHED, MISSING];
+  const STATUS_ORDER = CHANGE_STATUSES.concat(SINGLE_STATUSES);
   const SIDES = ['ledger', 'zhishu'];
   const SIDE_LABEL = { ledger: '台账', zhishu: '智数' };
   const NO_STATUS_FILTER = '__empty__';
-
-  // 两边差异的字段组合与“是否对应”的对应关系；不在表内的组合视为无法判定。
-  const JUDGE_MAP = {
-    '已收款金额': '改已收款',
-    '分成对账收入': '改分成款',
-    '分成对账收入|已收款金额': '改分成款和已收款',
-    '业务员': '改业务员',
-    '客户名称': '改客户名称',
-  };
 
   // ---------- 归一化 ----------
 
@@ -126,22 +138,48 @@
 
   // ---------- 是否对应判定 ----------
 
-  // 两边都有数据时按差异判定；差异组合不在 JUDGE_MAP 中视为无法判定，返回空字符串。
+  // 两边都有数据时按差异判定：没有差异是“匹配”；
+  // 否则每个不一致的字段对应一个选项，多个选项用顿号连接，例如“改分成款、改已收款”。
   function judge(a, b) {
     if (!a || !b) return '';
     const d = diffFields(a, b);
     if (d.length === 0) return MATCHED;
-    return JUDGE_MAP[d.join('|')] || '';
+    return composeStatuses(d.map((f) => FIELD_STATUS[f]));
+  }
+
+  // 一行的“是否对应”拆成选项列表：只保留认识的选项，按固定顺序排列。
+  function statusList(status) {
+    const parts = String(status || '').split(STATUS_SEP);
+    return STATUS_ORDER.filter((s) => parts.indexOf(s) >= 0);
+  }
+
+  // 把选项列表整理成保存用的“是否对应”文字。
+  function composeStatuses(list) {
+    return statusList(list.join(STATUS_SEP)).join(STATUS_SEP);
+  }
+
+  // 在一行的“是否对应”里勾选或取消勾选一个选项，返回新的“是否对应”。
+  // “匹配”和“漏”只能单独选择：勾上时其它选项都取消。
+  // 再次点击已经勾上的这一项就是取消勾选；全部取消后是“未选择”（空字符串）。
+  function toggleStatus(status, option) {
+    const list = statusList(status);
+    const checked = list.indexOf(option) >= 0;
+    if (SINGLE_STATUSES.indexOf(option) >= 0) return checked ? '' : option;
+    return composeStatuses(checked ? list.filter((s) => s !== option) : list.filter((s) => CHANGE_STATUSES.indexOf(s) >= 0).concat(option));
   }
 
   function isPending(pair) {
     return pair.status === '';
   }
 
-  // 台账有数据而智数没有的行，没有人工选择过时默认按“漏（补整条数据）”处理。
-  function applyMissingDefault(state) {
+  // 自动填写是否对应：台账有数据而智数没有的行按“漏（补整条数据）”处理；
+  // 两边都有数据的行按两边的差异判定。人工选择过的行不改动。
+  function applyDefaults(state) {
+    const { lm, zm } = recordMaps(state);
     for (const p of state.pairs) {
-      if (p.l !== null && p.z === null && !p.manual && p.status === '') p.status = MISSING;
+      if (p.manual || p.status !== '') continue;
+      if (p.l !== null && p.z === null) p.status = MISSING;
+      else if (p.l !== null && p.z !== null) p.status = judge(lm.get(p.l), zm.get(p.z));
     }
   }
 
@@ -170,7 +208,8 @@
         id: p.id,
         l: p.l || null,
         z: p.z || null,
-        status: p.status || '',
+        // 旧版本的“改分成款和已收款”是一个选项，现在拆成用顿号连接的两个选项
+        status: p.status === '改分成款和已收款' ? '改分成款、改已收款' : p.status || '',
         manual: !!p.manual,
         note: p.note || '',
       })),
@@ -179,7 +218,8 @@
         .filter((row) => row && typeof row.from === 'string' && typeof row.to === 'string')
         .map((row) => ({ from: row.from, to: row.to })),
     };
-    applyMissingDefault(result);
+    // 保存的数据按当前的匹配规则处理：还没有配上两边的记录重新匹配，没有结果的行重新判定
+    matchFree(result);
     return result;
   }
 
@@ -282,11 +322,13 @@
     }
   }
 
-  // 给尚未配上两边的记录重新匹配：
-  // 1. 先按 分成类型+账单月份+门店名称+客户名称 严格配对；
-  // 2. 剩下的再放宽客户名称，按 分成类型+账单月份+门店名称 第二次配对；
-  // 3. 仍然没有对应的记录保持单边一行，是否对应留空等待人工选择。
-  // 已经两边配好的行不会被改动。
+  // 给尚未配上两边的记录重新匹配，按 MATCH_KEY_FIELDS 里的四组键依次各配一次：
+  // 1. 分成类型+账单月份+门店名称+客户名称（严格）；
+  // 2. 放宽客户名称：分成类型+账单月份+门店名称；
+  // 3. 不看分成类型：账单月份+门店名称+客户名称；
+  // 4. 账单月份+门店名称。
+  // 前一步已经配上的记录不再参与后面的匹配；仍然没有对应的记录保持单边一行，
+  // 是否对应留空等待人工选择。已经两边配好的行不会被改动。
   function matchFree(state) {
     const { ml, mz } = pairMaps(state);
     const freeL = state.ledger.filter((r) => {
@@ -300,10 +342,7 @@
 
     const found = [];
     const used = new Set();
-    pairByKey(found, used, freeL, freeZ, KEY_FIELDS);
-    const restL = freeL.filter((r) => !used.has(r.id));
-    const restZ = freeZ.filter((r) => !used.has(r.id));
-    pairByKey(found, used, restL, restZ, RELAXED_KEY_FIELDS);
+    for (const keyFields of MATCH_KEY_FIELDS) pairByKey(found, used, freeL, freeZ, keyFields);
 
     const handled = new Set();
     let formed = 0;
@@ -341,7 +380,7 @@
       if (!handled.has(r.id) && !mz.has(r.id)) state.pairs.push(emptyPair(state, null, r.id));
     }
     applySourceNotes(state);
-    applyMissingDefault(state);
+    applyDefaults(state);
     return { formed };
   }
 
@@ -599,7 +638,7 @@
       if (f.month && !recs.some((r) => monthKey(r.账单月份) === f.month)) return false;
       if (f.status === NO_STATUS_FILTER) {
         if (pair.status !== '') return false;
-      } else if (f.status && pair.status !== f.status) {
+      } else if (f.status && statusList(pair.status).indexOf(f.status) < 0) {
         return false;
       }
       const q = normText(f.q);
@@ -638,7 +677,8 @@
     return k.charAt(0) === 'n' ? Number(k.slice(1)) : 0;
   }
 
-  // 统计一组行：两边的条数与金额合计、是否对应各类的条数。金额以“元”为单位返回。
+  // 统计一组行：两边的条数与金额合计、是否对应各个选项的条数。金额以“元”为单位返回。
+  // 多选的行在它选中的每个选项里各计 1 次。
   function stats(state, pairs) {
     const s = {
       total: pairs.length,
@@ -660,7 +700,9 @@
         s.zhishu.income += cents(z.分成对账收入);
         s.zhishu.received += cents(z.已收款金额);
       }
-      s.status[p.status] = (s.status[p.status] || 0) + 1;
+      const list = statusList(p.status);
+      if (!list.length) s.status[''] = (s.status[''] || 0) + 1;
+      for (const st of list) s.status[st] = (s.status[st] || 0) + 1;
     }
     for (const side of SIDES) {
       s[side].income /= 100;
@@ -684,6 +726,9 @@
     AMOUNT_FIELDS,
     KEY_FIELDS,
     STATUSES,
+    CHANGE_STATUSES,
+    SINGLE_STATUSES,
+    STATUS_SEP,
     MATCHED,
     MISSING,
     SIDES,
@@ -700,6 +745,9 @@
     fieldKey,
     diffFields,
     judge,
+    statusList,
+    composeStatuses,
+    toggleStatus,
     isPending,
     emptyState,
     hydrate,

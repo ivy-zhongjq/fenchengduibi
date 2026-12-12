@@ -676,7 +676,10 @@ body {
   text-align: center;
 }
 
-.cmp tbody tr.is-pending td.is-diff {
+/* 两边不一致的单元格：还没有选择是否对应的行，或选择了多个选项的行 */
+
+.cmp tbody tr td.is-diff,
+.cmp tbody tr:hover td.is-diff {
   background: #fde3e0;
   color: var(--danger);
   font-weight: 600;
@@ -736,20 +739,26 @@ body {
   gap: 2px;
 }
 
-/* 是否对应的外观：彩色的胶囊标签。真正可点的原生下拉框透明地盖在标签上 */
+/* 是否对应的外观：彩色的胶囊按钮，点击打开选择面板 */
 
 .status-pill {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 6px 0 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px 3px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
+  font: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-pill:hover {
+  box-shadow: inset 0 0 0 1px rgba(16, 24, 40, 0.1);
 }
 
 .status-pill::after {
@@ -757,6 +766,7 @@ body {
   flex: none;
   width: 10px;
   height: 10px;
+  margin-left: auto;
   background: var(--chevron) center / contain no-repeat;
 }
 
@@ -765,26 +775,23 @@ body {
   border-style: dashed;
 }
 
-.status-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.status-select {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.status-select:focus-visible + .status-pill {
+.status-pill:focus-visible,
+.status-pill.is-open {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+
+/* 多个选项各占一段，放不下时只在选项之间换行 */
+
+.status-labels {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.status-item {
+  white-space: nowrap;
 }
 
 .side-hint {
@@ -793,6 +800,80 @@ body {
   line-height: 1.2;
   color: var(--warn);
   text-align: center;
+}
+
+/* 是否对应的选择面板 */
+
+.status-pop {
+  position: fixed;
+  z-index: 90;
+  width: 216px;
+  padding: 8px 10px 10px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.18);
+}
+
+.pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pop-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.pop-clear {
+  font-size: 12.5px;
+}
+
+.pop-clear:disabled {
+  color: #a2abb8;
+  background: none;
+  cursor: default;
+}
+
+.pop-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.pop-group-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.pop-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pop-opt:hover {
+  background: #f4f6f8;
+}
+
+.pop-opt input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.opt-text {
+  padding: 1px 7px;
+  border-radius: 999px;
 }
 
 .cmp td.c-note {
@@ -1061,7 +1142,7 @@ body {
 
   .status-pill {
     gap: 2px;
-    padding: 0 5px 0 7px;
+    padding: 3px 5px 3px 7px;
     font-size: 12px;
   }
 }

@@ -13,7 +13,7 @@
   const STATUS_CLASS = {
     '改已收款': 'st-change',
     '改分成款': 'st-change',
-    '改分成款和已收款': 'st-change',
+    '改分成类型': 'st-change',
     '漏（补整条数据）': 'st-miss',
     '改业务员': 'st-change',
     '改客户名称': 'st-change',
@@ -22,6 +22,12 @@
   STATUS_CLASS[''] = 'st-empty';
   const PENDING_LABEL = '未选择';
   const SEARCH_FIELDS = ['门店名称', '客户名称', '业务员'];
+
+  // 是否对应文字对应的颜色；多选的几项颜色相同，取第一项即可
+  function statusClass(status) {
+    const list = L.statusList(status);
+    return list.length ? STATUS_CLASS[list[0]] : STATUS_CLASS[''];
+  }
 
   // ---------- 本地保存 ----------
   // 数据保存在当前浏览器：优先用 IndexedDB，不可用时改用 localStorage。
@@ -267,6 +273,7 @@
       chips.appendChild(chip);
     }
     card.append(head, chips);
+    card.title = '一行选择了多个选项时，在每个选项中各计 1 次';
     return card;
   }
 
@@ -311,8 +318,10 @@
   function fillRow(tr, pair) {
     const ledger = pair.l !== null ? recordOf('ledger', pair.l) : null;
     const zhishu = pair.z !== null ? recordOf('zhishu', pair.z) : null;
-    const pending = L.isPending(pair);
-    const diff = pending && ledger && zhishu ? new Set(L.diffFields(ledger, zhishu)) : null;
+    const list = L.statusList(pair.status);
+    const pending = list.length === 0;
+    // 还没有选择的行，或者选择了多个选项的行，把两边不一致的单元格标出来
+    const diff = ledger && zhishu && (pending || list.length > 1) ? new Set(L.diffFields(ledger, zhishu)) : null;
     tr.className = pending ? 'is-pending' : '';
     tr.dataset.id = pair.id;
     for (let i = 0; i < L.FIELDS.length; i++) {
@@ -320,11 +329,15 @@
       fillCell(tr.children[i], ledger, field, diff);
       fillCell(tr.children[9 + i], zhishu, field, diff);
     }
-    const select = tr.querySelector('.status-select');
-    select.value = pair.status;
+    const open = pop.pair === pair;
     const pill = tr.querySelector('.status-pill');
-    pill.className = 'status-pill ' + STATUS_CLASS[pair.status];
-    pill.firstElementChild.textContent = pair.status || PENDING_LABEL;
+    pill.className = 'status-pill ' + statusClass(pair.status) + (open ? ' is-open' : '');
+    pill.setAttribute('aria-expanded', String(open));
+    // 多个选项各占一段、用顿号连接，放不下时只在选项之间换行
+    const labels = list.length ? list : [PENDING_LABEL];
+    pill.firstElementChild.replaceChildren(
+      ...labels.map((st, i) => el('span', 'status-item', i === labels.length - 1 ? st : st + L.STATUS_SEP))
+    );
     const hint = tr.querySelector('.side-hint');
     if (ledger && zhishu) hint.textContent = '';
     else hint.textContent = ledger ? '台账有，智数没有' : '智数有，台账没有';
@@ -338,6 +351,7 @@
   }
 
   function renderTable() {
+    closePopover();
     const frag = doc.createDocumentFragment();
     for (const pair of view) frag.appendChild(buildRow(pair));
     if (!view.length) {
@@ -366,7 +380,7 @@
     if (!pending) return;
     els.notice.replaceChildren(
       el('b', '', pending + ' 行'),
-      doc.createTextNode('无法自动判定是否对应（黄色高亮）：只有智数有数据，或同时有多处差异。请在该行手动选择；需要修正数据时，点击单元格可以直接修改。')
+      doc.createTextNode('还没有选择是否对应（黄色高亮）。只有智数有数据的行不会自动判定，请点击该行的“是否对应”进行选择；需要修正数据时，点击单元格可以直接修改。')
     );
   }
 
@@ -508,9 +522,110 @@
       refresh();
     });
     global.addEventListener('resize', () => {
+      closePopover();
       updateSticky();
       fitScroll();
     });
+  }
+
+  // ---------- 是否对应的选择面板 ----------
+
+  // 是否对应可以多选：点击行里的标签打开面板，勾选或取消勾选选项时面板保持打开。
+  // 点击面板外面、按 Esc、页面或表格滚动、窗口大小变化、列表重新绘制时关闭。
+  const pop = { el: $('statusPop'), anchor: null, pair: null };
+
+  function closePopover() {
+    if (!pop.pair) return;
+    pop.anchor.setAttribute('aria-expanded', 'false');
+    pop.anchor.classList.remove('is-open');
+    pop.el.hidden = true;
+    pop.anchor = null;
+    pop.pair = null;
+  }
+
+  // 面板挂在标签的下方；右边或下方放不下时往左或往上挪
+  function placePopover() {
+    const r = pop.anchor.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, global.innerWidth - pop.el.offsetWidth - 8));
+    let top = r.bottom + 4;
+    if (top + pop.el.offsetHeight > global.innerHeight - 8) top = Math.max(8, r.top - pop.el.offsetHeight - 4);
+    pop.el.style.left = left + 'px';
+    pop.el.style.top = top + 'px';
+  }
+
+  function renderPopover() {
+    const list = L.statusList(pop.pair.status);
+    for (const input of pop.el.querySelectorAll('input')) input.checked = list.indexOf(input.value) >= 0;
+    pop.el.querySelector('.pop-clear').disabled = !list.length;
+  }
+
+  function openPopover(anchor, pair) {
+    pop.anchor = anchor;
+    pop.pair = pair;
+    pop.el.hidden = false;
+    renderPopover();
+    fillRow(anchor.closest('tr'), pair);
+    placePopover();
+    pop.el.querySelector('input').focus({ preventScroll: true });
+  }
+
+  // 修改一行的“是否对应”。改完后这一行不再符合当前筛选时整张表重新绘制，面板随之关闭；
+  // 否则只更新这一行和统计，面板保持打开，可以继续勾选。
+  function setStatus(pair, status) {
+    pair.status = status;
+    // 人工选择过就记为人工，包括主动改回“未选择”
+    pair.manual = true;
+    saveSoon();
+    if (!L.filterPairs(state, [pair], filters).length) {
+      refresh();
+      return;
+    }
+    const tr = els.tbody.querySelector('tr[data-id="' + pair.id + '"]');
+    if (tr) fillRow(tr, pair);
+    renderStats();
+    renderNotice();
+    updateExport();
+    if (pop.pair === pair) {
+      renderPopover();
+      placePopover();
+    }
+  }
+
+  function bindPopover() {
+    pop.el.addEventListener('change', (e) => {
+      if (e.target.matches('input')) setStatus(pop.pair, L.toggleStatus(pop.pair.status, e.target.value));
+    });
+    pop.el.querySelector('.pop-clear').addEventListener('click', () => setStatus(pop.pair, ''));
+    doc.addEventListener('pointerdown', (e) => {
+      if (pop.pair && !pop.el.contains(e.target) && !pop.anchor.contains(e.target)) closePopover();
+    });
+    doc.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !pop.pair) return;
+      pop.anchor.focus();
+      closePopover();
+    });
+    // scroll 事件不冒泡，用捕获方式同时监听页面和表格的滚动
+    doc.addEventListener('scroll', closePopover, true);
+  }
+
+  // 面板里的选项：“改…”可以多选，“匹配”和“漏”只能单独选择
+  function buildPopover() {
+    for (const [label, statuses] of [
+      ['可以多选', L.CHANGE_STATUSES],
+      ['只能单独选择', L.SINGLE_STATUSES],
+    ]) {
+      const group = el('div', 'pop-group');
+      group.appendChild(el('div', 'pop-group-label', label));
+      for (const st of statuses) {
+        const input = doc.createElement('input');
+        input.type = 'checkbox';
+        input.value = st;
+        const option = el('label', 'pop-opt');
+        option.append(input, el('span', 'opt-text ' + STATUS_CLASS[st], st));
+        group.appendChild(option);
+      }
+      pop.el.appendChild(group);
+    }
   }
 
   // ---------- 列表内操作 ----------
@@ -588,26 +703,10 @@
 
   function bindTable() {
     els.tbody.addEventListener('change', (e) => {
-      const tr = e.target.closest('tr');
-      if (!tr) return;
-      const pair = index.pm.get(tr.dataset.id);
-      if (e.target.matches('.status-select')) {
-        pair.status = e.target.value;
-        // 人工选择过就记为人工，包括主动改回“未选择”
-        pair.manual = true;
-        saveSoon();
-        // 状态变化后这一行可能不再符合当前筛选
-        if (filters.type || filters.month || filters.status || filters.q) refresh();
-        else {
-          refreshRow(pair);
-          renderStats();
-          renderNotice();
-          updateExport();
-        }
-      } else if (e.target.matches('.note-input')) {
-        pair.note = e.target.value;
-        saveSoon();
-      }
+      if (!e.target.matches('.note-input')) return;
+      const pair = index.pm.get(e.target.closest('tr').dataset.id);
+      pair.note = e.target.value;
+      saveSoon();
     });
     els.tbody.addEventListener('input', (e) => {
       if (!e.target.matches('.note-input')) return;
@@ -619,6 +718,16 @@
       const tr = e.target.closest('tr');
       if (!tr || !tr.dataset.id) return;
       const pair = index.pm.get(tr.dataset.id);
+      const pill = e.target.closest('.status-pill');
+      if (pill) {
+        // 再点一次同一个标签时关闭面板
+        if (pop.pair === pair) closePopover();
+        else {
+          closePopover();
+          openPopover(pill, pair);
+        }
+        return;
+      }
       const del = e.target.closest('.btn-del');
       if (del) {
         confirmDelete(pair);
@@ -830,9 +939,7 @@
     if (saved) state = saved;
     reindex();
 
-    const tplSelect = els.tpl.content.querySelector('.status-select');
-    tplSelect.replaceChildren(new Option(PENDING_LABEL, ''), ...L.STATUSES.map((st) => new Option(st, st)));
-
+    buildPopover();
     doc.getElementById('btnImportLedger').addEventListener('click', () => importFromPicker('ledger'));
     doc.getElementById('btnImportLedgerEmpty').addEventListener('click', () => importFromPicker('ledger'));
     doc.getElementById('btnImportZhishu').addEventListener('click', () => importFromPicker('zhishu'));
@@ -842,6 +949,7 @@
     doc.getElementById('btnClear').addEventListener('click', clearAll);
     bindFilters();
     bindTable();
+    bindPopover();
 
     render();
     renderStoreMapState();

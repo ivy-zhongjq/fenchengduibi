@@ -80,7 +80,7 @@
             <th class="num">分成对账收入</th>
             <th class="num">已收款金额</th>
             <th>业务员</th>
-            <th>是否对应</th>
+            <th title="可以多选，多个选项用顿号分隔；分成类型以台账的为准">是否对应</th>
             <th>备注</th>
             <th>分成类型</th>
             <th>账单月份</th>
@@ -118,8 +118,7 @@
       <td data-side="ledger" data-field="业务员"></td>
       <td class="c-status">
         <div class="status-wrap">
-          <select class="status-select" aria-label="是否对应"></select>
-          <span class="status-pill" aria-hidden="true"><span class="status-label"></span></span>
+          <button type="button" class="status-pill" aria-haspopup="true" aria-expanded="false"><span class="status-labels"></span></button>
           <div class="side-hint"></div>
         </div>
       </td>
@@ -138,6 +137,14 @@
       </td>
     </tr>
   </template>
+
+  <!-- 是否对应的选择面板：挂在被点击的那一行下方，选项由页面脚本生成 -->
+  <div class="status-pop" id="statusPop" role="group" aria-label="选择是否对应" hidden>
+    <div class="pop-head">
+      <span class="pop-title">是否对应</span>
+      <button type="button" class="link-btn pop-clear">清除选择</button>
+    </div>
+  </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 

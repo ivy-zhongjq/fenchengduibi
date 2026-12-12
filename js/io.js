@@ -238,6 +238,8 @@
     ];
     for (const status of L.STATUSES) aoa.push([status, s.status[status] || 0, '', '']);
     aoa.push(['未选择', s.status[''] || 0, '', '']);
+    // 说明文字靠右侧的空白单元格显示完整，这一行后面几列不写内容
+    aoa.push(['说明', '一行选择了多个选项时，在每个选项中各计 1 次；有这种行时，各项行数之和会大于导出行数']);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [{ wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 20 }];
     for (let r = 5; r <= 7; r++) {
@@ -251,7 +253,7 @@
   function buildWorkbook(state, pairs) {
     const rows = L.exportRows(state, pairs);
     const ws = XLSX.utils.aoa_to_sheet([EXPORT_HEADER].concat(rows));
-    ws['!cols'] = [14, 12, 26, 28, 16, 16, 12, 22, 40].map((wch) => ({ wch }));
+    ws['!cols'] = [14, 12, 26, 28, 16, 16, 12, 34, 40].map((wch) => ({ wch }));
     for (let r = 1; r <= rows.length; r++) {
       for (const c of AMOUNT_COLS) setAmountFormat(ws, r, c);
     }
