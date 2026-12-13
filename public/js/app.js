@@ -334,9 +334,9 @@
     tr.dataset.id = pair.id;
     for (let i = 0; i < L.FIELDS.length; i++) {
       const field = L.FIELDS[i];
-      fillCell(tr.children[i], ledger, field, diff);
-      // 中间隔了是否对应、是否已核对、备注 3 列，智数一栏从第 10 格开始
-      fillCell(tr.children[10 + i], zhishu, field, diff);
+      // 第 1 格是选择列，台账从第 2 格开始；中间隔了是否对应、是否已核对、备注 4 列，智数从第 12 格开始
+      fillCell(tr.children[1 + i], ledger, field, diff);
+      fillCell(tr.children[11 + i], zhishu, field, diff);
     }
     const open = pop.pair === pair;
     const pill = tr.querySelector('.status-pill');
@@ -733,6 +733,38 @@
   // 「是否已核对」的锚点行：Shift 批量勾选时，从这一行勾到当前点击的行
   let checkAnchor = null;
 
+  // 批量删除选择列的锚点行：Shift 批量勾选时从这一行选到当前点击的行
+  let selAnchor = null;
+
+  // 勾选/取消一行，输入框的显示状态稍后同步（点击事件里浏览器可能还会改一次）
+  function setSel(pair, value) {
+    if (value) selection.add(pair.id);
+    else selection.delete(pair.id);
+    global.setTimeout(() => {
+      const tr = els.tbody.querySelector('tr[data-id="' + pair.id + '"]');
+      const box = tr && tr.querySelector('.sel-row');
+      if (box) box.checked = value;
+    }, 0);
+  }
+
+  function handleSelClick(e, pair) {
+    // 不依赖浏览器原生的勾选行为，以 selection 为准手动设置
+    e.preventDefault();
+    const target = !selection.has(pair.id);
+    const cur = view.indexOf(pair);
+    const from = selAnchor ? view.findIndex((p) => p.id === selAnchor.id) : -1;
+    if (e.shiftKey && cur >= 0 && from >= 0) {
+      const lo = Math.min(from, cur);
+      const hi = Math.max(from, cur);
+      for (let i = lo; i <= hi; i++) setSel(view[i], target);
+    } else {
+      setSel(pair, target);
+    }
+    selAnchor = { id: pair.id };
+    updateDeleteButton();
+    syncSelAll();
+  }
+
   // ---------- 批量删除 ----------
   // 勾选要删除的行，点「删除所选」确认后一次删除，可在提示中撤销。
 
@@ -822,26 +854,18 @@
       pair.note = e.target.value;
       saveSoon();
     });
-    // 批量删除的行选择：单行勾选在 tbody、表头全选在 thead，都冒泡到 table，统一在这里处理
+    // 表头全选框在 thead，change 冒泡到 table；行勾选框用 click 处理（要支持 Shift 范围选择）
     els.table.addEventListener('change', (e) => {
-      if (e.target.matches('.sel-row')) {
-        const tr = e.target.closest('tr[data-id]');
-        if (e.target.checked) selection.add(tr.dataset.id);
+      if (!e.target.matches('.sel-all')) return;
+      const checked = e.target.checked;
+      for (const tr of els.tbody.querySelectorAll('tr[data-id]')) {
+        if (checked) selection.add(tr.dataset.id);
         else selection.delete(tr.dataset.id);
-        updateDeleteButton();
-        syncSelAll();
-        return;
+        tr.querySelector('.sel-row').checked = checked;
       }
-      if (e.target.matches('.sel-all')) {
-        const checked = e.target.checked;
-        for (const tr of els.tbody.querySelectorAll('tr[data-id]')) {
-          if (checked) selection.add(tr.dataset.id);
-          else selection.delete(tr.dataset.id);
-          tr.querySelector('.sel-row').checked = checked;
-        }
-        updateDeleteButton();
-        syncSelAll();
-      }
+      selAnchor = null;
+      updateDeleteButton();
+      syncSelAll();
     });
     els.tbody.addEventListener('input', (e) => {
       if (!e.target.matches('.note-input')) return;
@@ -853,6 +877,10 @@
       const tr = e.target.closest('tr');
       if (!tr || !tr.dataset.id) return;
       const pair = index.pm.get(tr.dataset.id);
+      if (e.target.closest('.sel-row')) {
+        handleSelClick(e, pair);
+        return;
+      }
       if (e.target.closest('.check-input')) {
         handleCheckClick(e, pair);
         return;

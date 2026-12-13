@@ -82,19 +82,22 @@
     <div class="table-scroll" id="tableScroll">
       <table class="cmp" id="table">
         <colgroup>
+          <col class="w-sel">
           <col class="w-type"><col class="w-month"><col class="w-store"><col class="w-cust"><col class="w-amt"><col class="w-amt"><col class="w-sales">
           <col class="w-status"><col class="w-check"><col class="w-note">
           <col class="w-type"><col class="w-month"><col class="w-store"><col class="w-cust"><col class="w-amt"><col class="w-amt"><col class="w-sales">
-          <col class="w-sel"><col class="w-op">
+          <col class="w-op">
         </colgroup>
         <thead>
           <tr class="group">
+            <th class="g-sel"></th>
             <th colspan="7" class="g-l">台账分成明细</th>
             <th colspan="3" class="g-m">对比结果</th>
             <th colspan="7" class="g-z">智数分成明细</th>
-            <th colspan="2" class="g-op"></th>
+            <th class="g-op"></th>
           </tr>
           <tr class="cols">
+            <th class="sticky col-0 sel-th" title="勾选要删除的行，可按住 Shift 批量勾选；然后点上方「删除所选」"><input class="sel-all" type="checkbox" aria-label="全选当前显示的行"></th>
             <th class="sticky col-1">分成类型</th>
             <th class="sticky col-2">账单月份</th>
             <th class="sticky col-3">门店名称</th>
@@ -112,7 +115,6 @@
             <th class="num">分成对账收入</th>
             <th class="num">已收款金额</th>
             <th>业务员</th>
-            <th class="sel-th" title="勾选要删除的行，然后点上方「删除所选」"><input class="sel-all" type="checkbox" aria-label="全选当前显示的行"></th>
             <th><span class="sr-only">操作</span></th>
           </tr>
         </thead>
@@ -133,6 +135,7 @@
 
   <template id="rowTpl">
     <tr>
+      <td class="sticky col-0 c-sel"><input class="sel-row" type="checkbox" aria-label="选中这一行以便批量删除，可按住 Shift 批量勾选"></td>
       <td class="sticky col-1" data-side="ledger" data-field="分成类型"></td>
       <td class="sticky col-2" data-side="ledger" data-field="账单月份"></td>
       <td class="sticky col-3" data-side="ledger" data-field="门店名称"></td>
@@ -155,7 +158,6 @@
       <td class="num" data-side="zhishu" data-field="分成对账收入"></td>
       <td class="num" data-side="zhishu" data-field="已收款金额"></td>
       <td data-side="zhishu" data-field="业务员"></td>
-      <td class="c-sel"><input class="sel-row" type="checkbox" aria-label="选中这一行以便批量删除"></td>
       <td class="c-op">
         <button type="button" class="btn-del" aria-label="删除这一行" title="删除这一行">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>

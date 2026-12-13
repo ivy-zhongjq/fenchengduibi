@@ -660,7 +660,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 左侧三列在横向滚动时固定 */
+/* 左侧四列（选择、分成类型、账单月份、门店名称）在横向滚动时固定 */
 
 .cmp .sticky {
   position: sticky;
@@ -672,16 +672,20 @@ body {
   z-index: 8;
 }
 
-.cmp .col-1 {
+.cmp .col-0 {
   left: 0;
 }
 
+.cmp .col-1 {
+  left: var(--w0, 34px);
+}
+
 .cmp .col-2 {
-  left: var(--w1, 90px);
+  left: calc(var(--w0, 34px) + var(--w1, 90px));
 }
 
 .cmp .col-3 {
-  left: calc(var(--w1, 90px) + var(--w2, 84px));
+  left: calc(var(--w0, 34px) + var(--w1, 90px) + var(--w2, 84px));
 }
 
 .cmp td.col-3 {
