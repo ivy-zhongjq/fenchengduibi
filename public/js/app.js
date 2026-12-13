@@ -127,7 +127,7 @@
   // ---------- 状态 ----------
 
   let state = L.emptyState();
-  const filters = { type: '', month: '', status: '', q: '' };
+  const filters = { type: '', month: '', status: '', check: '', q: '' };
   // 批量删除的选中行（pair id），跨筛选和重绘保留
   const selection = new Set();
   // 记录与行的索引：lm / zm 是记录 id 到记录，pm 是行 id 到行
@@ -147,6 +147,7 @@
     fMonth: $('fMonth'),
     fStatus: $('fStatus'),
     fStatusFace: $('fStatusFace'),
+    fCheck: $('fCheck'),
     fSearch: $('fSearch'),
     exportBtn: $('btnExport'),
     exportCount: $('exportCount'),
@@ -493,8 +494,10 @@
     filters.type = '';
     filters.month = '';
     filters.status = '';
+    filters.check = '';
     filters.q = '';
     els.fSearch.value = '';
+    els.fCheck.value = '';
     render();
   }
 
@@ -513,6 +516,10 @@
     });
     els.fMonth.addEventListener('change', () => {
       filters.month = els.fMonth.value;
+      refresh();
+    });
+    els.fCheck.addEventListener('change', () => {
+      filters.check = els.fCheck.value;
       refresh();
     });
     els.fStatus.replaceChildren(

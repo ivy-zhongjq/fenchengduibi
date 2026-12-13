@@ -753,6 +753,8 @@
       if (!recs.length) return false;
       if (f.type && !recs.some((r) => normText(r.分成类型) === f.type)) return false;
       if (f.month && !recs.some((r) => monthKey(r.账单月份) === f.month)) return false;
+      if (f.check === 'yes' && !pair.checked) return false;
+      if (f.check === 'no' && pair.checked) return false;
       if (f.status === NO_STATUS_FILTER) {
         if (pair.status !== '') return false;
       } else if (f.status && statusList(pair.status).indexOf(f.status) < 0) {
