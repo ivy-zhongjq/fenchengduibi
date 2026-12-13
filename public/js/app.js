@@ -344,7 +344,13 @@
     );
     const hint = tr.querySelector('.side-hint');
     if (ledger && zhishu) hint.textContent = '';
-    else hint.textContent = ledger ? '台账有，智数没有' : '智数有，台账没有';
+    else {
+      let text = ledger ? '台账有，智数没有' : '智数有，台账没有';
+      const near = L.nearMatch(state, pair);
+      if (near) text += '；' + near.reason;
+      hint.textContent = text;
+      hint.title = near ? '另一边有月份相同、门店或客户对得上的数据，但写法不同没有自动配上。可以把另一边这一格改成与这边一致的写法，或把这种写法加进顶栏的对应表。' : '';
+    }
     tr.querySelector('.note-input').value = pair.note;
     tr.querySelector('.check-input').checked = !!pair.checked;
   }

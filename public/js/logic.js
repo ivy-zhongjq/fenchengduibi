@@ -453,6 +453,43 @@
     return mismatched.length;
   }
 
+  // 单边行的「疑似配对」：在另一边找账单月份相同、门店或客户名称对得上、
+  // 且还没有和这一侧配上记录的那条数据，并说明没有自动配上的原因。
+  // 返回 { rec, reason }；没有疑似记录时返回 null（说明另一边真的没有这行数据）。
+  function nearMatch(state, pair) {
+    // 两边都有数据的行、两边都没有数据的行不需要提示
+    if ((pair.l !== null) === (pair.z !== null)) return null;
+    const isLedger = pair.l !== null;
+    const recs = recordMaps(state);
+    const mine = isLedger ? recs.lm.get(pair.l) : recs.zm.get(pair.z);
+    if (!mine) return null;
+    const pmaps = pairMaps(state);
+    const pmap = isLedger ? pmaps.mz : pmaps.ml;
+    const canonType = makeTypeCanon(state.typeMap);
+    const otherSideLabel = isLedger ? '智数' : '台账';
+    let best = null;
+    let bestScore = -1;
+    for (const rec of state[isLedger ? 'zhishu' : 'ledger']) {
+      const p = pmap.get(rec.id);
+      // 已经和这一侧配上记录的不再参与
+      if (p && (isLedger ? p.l !== null : p.z !== null)) continue;
+      if (monthKey(rec.账单月份) !== monthKey(mine.账单月份)) continue;
+      const sameStore = normText(rec.门店名称) === normText(mine.门店名称);
+      const sameCust = normText(rec.客户名称) === normText(mine.客户名称);
+      if (!sameStore && !sameCust) continue;
+      let reason;
+      if (canonType(rec.分成类型) !== canonType(mine.分成类型)) reason = '分成类型写法不同：' + rec.分成类型;
+      else if (!sameStore) reason = '门店名称写法不同：' + rec.门店名称;
+      else reason = '客户名称写法不同：' + rec.客户名称;
+      const score = (sameStore ? 2 : 0) + (sameCust ? 1 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { rec, reason: otherSideLabel + '疑似有这行（' + reason + '）' };
+      }
+    }
+    return best;
+  }
+
   // 把两边记录带来的来源备注写进所在行的备注栏，先台账后智数。
   // 备注栏里已经有同样的一段时不再重复；每条记录的备注只写一次，之后可以随意修改。
   function applySourceNotes(state) {
@@ -834,6 +871,7 @@
     matchFree,
     splitTypeMismatchPairs,
     typeCanonIndex,
+    nearMatch,
     countDuplicates,
     countNoteUpdates,
     addRecords,
