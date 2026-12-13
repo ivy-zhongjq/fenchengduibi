@@ -823,7 +823,7 @@
       return false;
     }
     // 导入智数数据时，先按门店匹配表把门店名称换成台账的门店名称，再判断重复和匹配
-    const mapped = side === 'zhishu' ? L.mapStoreNames(state.storeMap, rows) : { rows, renamed: 0 };
+    const mapped = side === 'zhishu' ? L.mapStoreNames(state.storeMap, rows) : { rows, renamed: 0, renames: [] };
     rows = mapped.rows;
     const renamed = mapped.renamed;
     const duplicate = L.countDuplicates(state, side, rows);
@@ -836,10 +836,28 @@
     if (meta && meta.sheetName) add('工作表', meta.sheetName);
     add('识别到的数据', rows.length + ' 行');
     if (meta && meta.headerNote) add('表头对应', meta.headerNote);
-    if (renamed) add('按门店匹配表调整门店名称', renamed + ' 行');
+    if (renamed) {
+      // 把改了哪些写法直接亮出来：改名改错会让数据对不上、又搜不到，是最容易困惑的地方
+      const distinct = mapped.renames || [];
+      let text = renamed + ' 行';
+      if (distinct.length) {
+        const preview = distinct.slice(0, 3).map((r) => r.from + ' → ' + r.to).join('；');
+        text += '（' + preview + (distinct.length > 3 ? '；等共 ' + distinct.length + ' 种写法' : '') + '）';
+      }
+      add('按门店匹配表调整门店名称', text);
+    }
     if (duplicate) add('与已有数据相同', duplicate + ' 行，自动跳过');
     if (extraNotes) add('其中补充备注', extraNotes + ' 行');
     add('本次导入', fresh + ' 行');
+    if (!fresh && duplicate && !extraNotes) {
+      node.append(
+        el(
+          'p',
+          'dialog-tip',
+          '这些行之前已经导入过。如果当前列表里看不到它们，多半是搜索/筛选条件没覆盖到，或门店名称被匹配表改成了其他写法——点「重置筛选」或用客户名称搜索看看；也可以到顶栏「门店匹配表」里检查这条对应关系改得对不对。'
+        )
+      );
+    }
     const ok = await dialog({
       title: '导入' + label + '分成明细',
       node: list,

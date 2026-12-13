@@ -615,18 +615,22 @@
   }
 
   // 导入智数数据前，把每一行的门店名称按门店匹配表换成台账的门店名称。
-  // 返回 { rows, renamed }：rows 是调整后的行，没有匹配表或没有需要调整的行时就是传入的 rows。
+  // 返回 { rows, renamed, renames }：renames 是被调整的写法清单 [{ from, to }]（同一种写法只记一条），
+  // 没有匹配表或没有需要调整的行时就是传入的 rows。
   function mapStoreNames(storeMap, rows) {
-    if (!storeMap.length) return { rows, renamed: 0 };
+    if (!storeMap.length) return { rows, renamed: 0, renames: [] };
     const index = storeNameIndex(storeMap);
     let renamed = 0;
+    const renames = new Map();
     const out = rows.map((row) => {
       const name = index.lookup(row.门店名称);
       if (!name) return row;
       renamed += 1;
+      if (!renames.has(row.门店名称)) renames.set(row.门店名称, name);
       return Object.assign({}, row, { 门店名称: name });
     });
-    return renamed ? { rows: out, renamed } : { rows, renamed: 0 };
+    if (!renamed) return { rows, renamed: 0, renames: [] };
+    return { rows: out, renamed, renames: [...renames].map(([from, to]) => ({ from, to })) };
   }
 
   // 导入或更换门店匹配表后调用：按匹配表调整已有智数数据的门店名称，
