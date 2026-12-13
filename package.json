@@ -1,0 +1,7 @@
+{
+  "name": "split-compare",
+  "version": "1.0.0",
+  "private": true,
+  "description": "分成对比工具：静态页面 + 云端同步接口，无外部依赖",
+  "main": "server.js"
+}
