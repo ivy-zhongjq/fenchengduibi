@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分成对比工具</title>
+  <link rel="stylesheet" href="styles.css?v=20261223a">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="5" width="15" height="22" rx="3" fill="#2b5d8c"></rect>
+        <rect x="14" y="5" width="15" height="22" rx="3" fill="#237a55" fill-opacity="0.88"></rect>
+        <path d="M10.5 16.5l3.2 3.2 8-8.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+      <div>
+        <h1>分成对比工具</h1>
+        <p>台账分成明细与智数分成明细对比</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="save-state" id="saveState"></span>
+      <button type="button" class="map-state" id="storeMapState" title="点击查看、填写门店匹配表里的对应关系；也可以导出成文件" hidden><span id="storeMapStateText"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
+      <button type="button" class="btn" id="btnImportStoreMap" title="智数的门店名称与台账写法不一致时使用：导入智数分成时，自动按匹配表换成台账的门店名称">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        导入门店匹配表
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnTypeMap" title="两边是同一个分成但写法不同时（如盲盒分成和盲盒宇宙），在这里设置对应关系；配对时折算成同一写法，不同的分成不会被配到一起">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"></path><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"></circle></svg>
+        分成类型对应表
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnBackup" title="把当前全部数据（含是否对应、备注、是否已核对、门店匹配表）保存成一个备份文件；换电脑时把文件传过去，点「恢复备份」导入即可继续">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></svg>
+        备份数据
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnRestore" title="导入之前「备份数据」下载的备份文件，整体替换当前浏览器里的数据">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="M10 12h4"></path><path d="M12 12v6"></path></svg>
+        恢复备份
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnCloudUp" title="把当前全部数据用口令加密后上传到云端；换电脑时点「从云端拉取」即可恢复">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path><path d="M12 12v9"></path><path d="m16 16-4-4-4 4"></path></svg>
+        上传云端
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnCloudDown" title="从云端拉取之前上传的数据（需输入上传时设置的口令），整体替换当前浏览器里的数据">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path><path d="M12 13v8"></path><path d="m8 17 4 4 4-4"></path></svg>
+        从云端拉取
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnClear">清空数据</button>
+      <button type="button" class="btn" id="btnImportZhishu">
+        <svg class="icon-zhishu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+        导入智数分成
+      </button>
+      <button type="button" class="btn" id="btnImportLedger">
+        <svg class="icon-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+        导入台账分成
+      </button>
+      <button type="button" class="btn btn-primary" id="btnExport" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg>
+        导出最终结果<span id="exportCount"></span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="page-tabs" role="tablist" aria-label="页面切换">
+    <button type="button" class="page-tab is-active" id="tabDetail" role="tab" aria-selected="true">对比明细</button>
+    <button type="button" class="page-tab" id="tabSummary" role="tab" aria-selected="false">业务员汇总</button>
+  </nav>
+
+  <div id="pageDetail">
+  <section class="toolbar" aria-label="筛选条件">
+    <label class="field"><span class="field-label">分成类型</span><span class="select-wrap"><select id="fType"></select></span></label>
+    <div class="field field-month" id="fMonthField"><span class="field-label">账单月份</span><button type="button" class="month-face" id="fMonthFace" aria-haspopup="true" aria-expanded="false" title="可多选：点开勾选要查看的月份，不选则显示全部">全部</button></div>
+    <label class="field"><span class="field-label">是否对应</span><span class="select-wrap is-faced"><select id="fStatus"></select><span class="select-face" id="fStatusFace" aria-hidden="true">全部</span></span></label>
+    <label class="field"><span class="field-label">是否已核对</span><span class="select-wrap"><select id="fCheck"><option value="">全部</option><option value="yes">已核对</option><option value="no">未核对</option></select></span></label>
+    <label class="field field-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      <input id="fSearch" type="search" placeholder="搜索门店、客户、业务员或金额" aria-label="搜索门店名称、客户名称、业务员或金额">
+    </label>
+    <button type="button" class="link-btn" id="btnReset">重置筛选</button>
+    <button type="button" class="btn-filter" id="btnDupAmount" hidden title="筛选出金额重复的行：分成类型和账单月份一样、且分成对账收入相同的记录出现了多条（与门店、客户无关）。再点一次取消筛选">金额重复<span id="dupCount"></span></button>
+    <button type="button" class="btn-del-sel" id="btnDelSelected" hidden>删除所选<span id="delSelCount"></span></button>
+    <button type="button" class="btn-bulk" id="btnBulkStatus" hidden title="对勾选的行批量勾选/取消「是否对应」选项；匹配、漏、未入台账只能单独选，会覆盖行上已有的选项。可在提示中撤销">批量设置是否对应<span id="bulkSelCount"></span></button>
+    <button type="button" class="btn-del-sel" id="btnDelZero" hidden title="分成对账收入和已收款金额都是 0（或空）的行一次删除；导入时带来的空行可以用它清理。删除后可在提示中撤销">删除零金额行<span id="delZeroCount"></span></button>
+  </section>
+
+  <section class="stats" id="stats" aria-label="统计"></section>
+
+  <main class="table-card">
+    <div class="notice" id="notice" hidden></div>
+    <div class="table-scroll" id="tableScroll">
+      <table class="cmp" id="table">
+        <colgroup>
+          <col class="w-sel">
+          <col class="w-type"><col class="w-month"><col class="w-store"><col class="w-cust"><col class="w-amt"><col class="w-amt"><col class="w-sales">
+          <col class="w-status"><col class="w-check"><col class="w-note">
+          <col class="w-type"><col class="w-month"><col class="w-store"><col class="w-cust"><col class="w-amt"><col class="w-amt"><col class="w-sales">
+          <col class="w-op">
+        </colgroup>
+        <thead>
+          <tr class="group">
+            <th class="g-sel"></th>
+            <th colspan="7" class="g-l">台账分成明细</th>
+            <th colspan="3" class="g-m">对比结果</th>
+            <th colspan="7" class="g-z">智数分成明细</th>
+            <th class="g-op"></th>
+          </tr>
+          <tr class="cols">
+            <th class="sticky col-0 sel-th" title="勾选要删除的行，可按住 Shift 批量勾选；然后点上方「删除所选」"><input class="sel-all" type="checkbox" aria-label="全选当前显示的行"></th>
+            <th class="sticky col-1">分成类型</th>
+            <th class="sticky col-2">账单月份</th>
+            <th class="sticky col-3">门店名称</th>
+            <th>客户名称</th>
+            <th class="num">分成对账收入</th>
+            <th class="num">已收款金额</th>
+            <th>业务员</th>
+            <th title="可以多选，多个选项用顿号分隔；分成类型以台账的为准">是否对应</th>
+            <th title="勾选表示这行数据已核对；按住 Shift 点击可从上一次勾选的行批量勾选到当前行">是否已核对</th>
+            <th>备注</th>
+            <th>分成类型</th>
+            <th>账单月份</th>
+            <th>门店名称</th>
+            <th>客户名称</th>
+            <th class="num">分成对账收入</th>
+            <th class="num">已收款金额</th>
+            <th>业务员</th>
+            <th><span class="sr-only">操作</span></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path><path d="M8 13h2"></path><path d="M14 13h2"></path><path d="M8 17h2"></path><path d="M14 17h2"></path></svg>
+      <h2 id="emptyTitle">还没有数据</h2>
+      <p id="emptyText">分别导入台账分成明细和智数分成明细后，这里会逐行对比两边的数据，并自动填写是否对应。</p>
+      <div class="empty-actions">
+        <button type="button" class="btn" id="btnImportLedgerEmpty">导入台账分成</button>
+        <button type="button" class="btn" id="btnImportZhishuEmpty">导入智数分成</button>
+      </div>
+      <p class="req">支持 .xlsx、.xls、.csv 文件，表头需要包含：分成类型、账单月份、门店名称、客户名称、分成对账收入、已收款金额、业务员<br>智数的门店名称和台账写法不一致时，可以「导入门店匹配表」或点顶栏「门店匹配表」手动填写对应关系，导入智数分成时会自动换成台账的门店名称<br>换电脑继续用：点「备份数据」带走文件后「恢复备份」，或「上传云端」后在新电脑「从云端拉取」</p>
+    </div>
+  </main>
+  </div>
+
+  <div id="pageSummary" hidden>
+    <section class="toolbar" aria-label="汇总筛选条件">
+      <div class="field field-month" id="sumMonthField"><span class="field-label">账单月份</span><button type="button" class="month-face" id="sumMonthFace" aria-haspopup="true" aria-expanded="false" title="可多选：点开勾选要统计的月份，不选则统计全部">全部</button></div>
+      <span class="sum-toolbar-note" id="sumNote"></span>
+    </section>
+
+    <section class="stats sum-stats" id="sumCards" aria-label="汇总指标"></section>
+
+    <div class="sum-grid">
+      <main class="table-card sum-table-card">
+        <div class="sum-head">
+          <h2>业务员汇总</h2>
+          <span class="sum-head-note" id="sumTableCount"></span>
+        </div>
+        <div class="sum-scroll">
+          <table class="sum-t" id="sumTable">
+            <thead>
+              <tr>
+                <th>业务员</th>
+                <th class="num">分成笔数</th>
+                <th class="num">分成金额</th>
+                <th class="num">已收款</th>
+                <th class="num">欠款</th>
+                <th class="th-rate">回款完成率</th>
+                <th class="th-types">分成类型分布</th>
+              </tr>
+            </thead>
+            <tbody id="sumTableBody"></tbody>
+          </table>
+          <div class="sum-empty" id="sumEmpty" hidden>
+            <p id="sumEmptyText">还没有数据。回到「对比明细」导入台账分成和智数分成后，这里会按业务员汇总收款情况。</p>
+          </div>
+        </div>
+        <p class="sum-tip">口径：金额以台账为准（只有智数有数据的行不计入）；欠款按行算，行内多收不冲抵欠款；「是否已核对」不影响汇总。点击业务员姓名可跳到「对比明细」按业务员搜索查看。</p>
+      </main>
+
+      <aside class="table-card sum-top-card">
+        <div class="sum-head">
+          <h2 id="sumTopTitle">欠款 TOP10</h2>
+          <div class="sum-top-switch" role="group" aria-label="TOP10 排序方式">
+            <button type="button" class="mini-tab is-active" id="sumTopOutstanding" aria-pressed="true">按欠款</button>
+            <button type="button" class="mini-tab" id="sumTopReceived" aria-pressed="false">按已收款</button>
+          </div>
+        </div>
+        <ol class="top-list" id="sumTopList"></ol>
+        <p class="sum-tip" id="sumTopTip">按欠款金额从高到低，取前 10 位业务员。</p>
+      </aside>
+    </div>
+  </div>
+
+  <template id="rowTpl">
+    <tr>
+      <td class="sticky col-0 c-sel"><input class="sel-row" type="checkbox" aria-label="选中这一行以便批量删除，可按住 Shift 批量勾选"></td>
+      <td class="sticky col-1" data-side="ledger" data-field="分成类型"></td>
+      <td class="sticky col-2" data-side="ledger" data-field="账单月份"></td>
+      <td class="sticky col-3" data-side="ledger" data-field="门店名称"></td>
+      <td data-side="ledger" data-field="客户名称"></td>
+      <td class="num" data-side="ledger" data-field="分成对账收入"></td>
+      <td class="num" data-side="ledger" data-field="已收款金额"></td>
+      <td data-side="ledger" data-field="业务员"></td>
+      <td class="c-status">
+        <div class="status-wrap">
+          <button type="button" class="status-pill" aria-haspopup="true" aria-expanded="false"><span class="status-labels"></span></button>
+          <div class="side-hint"></div>
+        </div>
+      </td>
+      <td class="c-check"><input class="check-input" type="checkbox" aria-label="是否已核对"></td>
+      <td class="c-note"><input class="note-input" type="text" maxlength="500" placeholder="填写备注" aria-label="备注"></td>
+      <td data-side="zhishu" data-field="分成类型"></td>
+      <td data-side="zhishu" data-field="账单月份"></td>
+      <td data-side="zhishu" data-field="门店名称"></td>
+      <td data-side="zhishu" data-field="客户名称"></td>
+      <td class="num" data-side="zhishu" data-field="分成对账收入"></td>
+      <td class="num" data-side="zhishu" data-field="已收款金额"></td>
+      <td data-side="zhishu" data-field="业务员"></td>
+      <td class="c-op">
+        <button type="button" class="btn-del" aria-label="删除这一行" title="删除这一行">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>
+        </button>
+      </td>
+    </tr>
+  </template>
+
+  <!-- 门店匹配表列表的一行：智数门店名称 → 台账门店名称，由页面脚本填入内容 -->
+  <template id="mapRowTpl">
+    <tr>
+      <td><input class="map-input" type="text" data-side="from" aria-label="智数门店名称"></td>
+      <td class="map-arrow"><button type="button" class="btn-arrow" aria-label="对调这一行的方向" title="点击对调这一行的方向：两边填的内容互换，智数门店名称和台账门店名称对调"><span aria-hidden="true">⇄</span></button></td>
+      <td><input class="map-input" type="text" data-side="to" aria-label="台账门店名称"></td>
+      <td class="map-dir"><button type="button" class="btn-dir" aria-label="切换以哪边的门店名称为最终写法" title="切换以哪边的门店名称为最终写法：智数→台账 表示智数门店名称会改成台账写法；台账→智数 表示台账门店名称会改成智数写法"></button></td>
+      <td class="map-note"></td>
+      <td class="map-op">
+        <button type="button" class="btn-del" aria-label="删除这条对应关系" title="删除这条对应关系">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>
+        </button>
+      </td>
+    </tr>
+  </template>
+
+  <!-- 分成类型对应表列表的一行：智数分成类型写法 → 台账分成类型写法，由页面脚本填入内容 -->
+  <template id="typeRowTpl">
+    <tr>
+      <td><input class="map-input" type="text" data-side="from" aria-label="智数的分成类型写法"></td>
+      <td class="map-arrow" aria-hidden="true">→</td>
+      <td><input class="map-input" type="text" data-side="to" aria-label="台账的分成类型写法"></td>
+      <td class="map-note"></td>
+      <td class="map-op">
+        <button type="button" class="btn-del" aria-label="删除这条对应关系" title="删除这条对应关系">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>
+        </button>
+      </td>
+    </tr>
+  </template>
+
+  <!-- 是否对应的选择面板：挂在被点击的那一行下方，选项由页面脚本生成 -->
+  <div class="status-pop" id="statusPop" role="group" aria-label="选择是否对应" hidden>
+    <div class="pop-head">
+      <span class="pop-title">是否对应</span>
+      <button type="button" class="link-btn pop-clear">清除选择</button>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js?v=20261223a"></script>
+  <script src="js/logic.js?v=20261223a"></script>
+  <script src="js/io.js?v=20261223a"></script>
+  <script src="js/cloud.js?v=20261223a"></script>
+  <script src="js/app.js?v=20261223a"></script>
+</body>
+</html>
