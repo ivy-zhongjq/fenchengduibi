@@ -819,7 +819,10 @@
       const canonType = makeTypeCanon(state.typeMap);
       // 分成类型按对应表折算后比较：选「盲盒分成」也能命中写成「盲盒宇宙」的行
       if (f.type && !recs.some((r) => canonType(r.分成类型) === f.type)) return false;
-      if (f.month && !recs.some((r) => monthKey(r.账单月份) === f.month)) return false;
+      // 账单月份可以是单选（字符串）或多选（数组），元素是筛选键 'm:YYYY-MM' / 't:原文'；
+      // 任一边的数据命中所选月份之一即符合
+      const months = Array.isArray(f.month) ? f.month : f.month ? [f.month] : [];
+      if (months.length && !recs.some((r) => months.indexOf(monthKey(r.账单月份)) >= 0)) return false;
       if (f.check === 'yes' && !pair.checked) return false;
       if (f.check === 'no' && pair.checked) return false;
       if (f.status === NO_STATUS_FILTER) {
@@ -1011,9 +1014,11 @@
       totals.zhishuOnly.received += cr;
     }
 
-    // month 可能是筛选下拉的选项值（带 monthKey 前缀 'm:'）或 'YYYY-MM' 原文，统一折成键再比较
-    const mkMonth = month ? (String(month).startsWith('m:') ? month : monthKey(month)) : '';
-    const hitMonth = (rec) => !mkMonth || monthKey(rec.账单月份) === mkMonth;
+    // month 可以是单个筛选值（带 'm:' 前缀或 'YYYY-MM' 原文）或多选数组（元素同上），
+    // 统一折成键再比较；空（或空数组）统计全部
+    const normalizeKey = (m) => (String(m).startsWith('m:') ? m : monthKey(m));
+    const monthKeys = (Array.isArray(month) ? month : month ? [month] : []).map(normalizeKey);
+    const hitMonth = (rec) => !monthKeys.length || monthKeys.indexOf(monthKey(rec.账单月份)) >= 0;
 
     for (const p of state.pairs) {
       const l = p.l !== null ? lm.get(p.l) : null;

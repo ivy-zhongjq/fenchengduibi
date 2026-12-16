@@ -128,7 +128,8 @@
   // ---------- 状态 ----------
 
   let state = L.emptyState();
-  const filters = { type: '', month: '', status: '', check: '', q: '' };
+  // 月份筛选支持多选：month 保存所选月份的筛选键数组，空数组=全部
+  const filters = { type: '', month: [], status: '', check: '', q: '' };
   // 批量删除的选中行（pair id），跨筛选和重绘保留
   const selection = new Set();
   // 记录与行的索引：lm / zm 是记录 id 到记录，pm 是行 id 到行
@@ -137,8 +138,10 @@
   let saveTimer = 0;
   // 页签：detail=对比明细，summary=业务员汇总。汇总页有自己的月份筛选和 TOP10 排序方式
   let currentPage = 'detail';
-  let sumMonth = '';
   let sumTopMode = 'outstanding';
+  // 月份多选筛选组件（明细页与汇总页各一个），在 bind 时创建
+  let detailMonthFilter = null;
+  let sumMonthFilter = null;
 
   const $ = (id) => doc.getElementById(id);
   const els = {
@@ -149,7 +152,8 @@
     notice: $('notice'),
     empty: $('empty'),
     fType: $('fType'),
-    fMonth: $('fMonth'),
+    fMonthField: $('fMonthField'),
+    fMonthFace: $('fMonthFace'),
     fStatus: $('fStatus'),
     fStatusFace: $('fStatusFace'),
     fCheck: $('fCheck'),
@@ -171,7 +175,8 @@
     tabSummary: $('tabSummary'),
     pageDetail: $('pageDetail'),
     pageSummary: $('pageSummary'),
-    sumMonth: $('sumMonth'),
+    sumMonthField: $('sumMonthField'),
+    sumMonthFace: $('sumMonthFace'),
     sumNote: $('sumNote'),
     sumCards: $('sumCards'),
     sumTable: $('sumTable'),
@@ -267,6 +272,9 @@
   function switchPage(page) {
     if (currentPage === page) return;
     currentPage = page;
+    // 月份筛选面板挂在 body 上不会随页面隐藏，切页时先收起，避免两个面板同时开着互相干扰
+    if (detailMonthFilter) detailMonthFilter.close();
+    if (sumMonthFilter) sumMonthFilter.close();
     const isSum = page === 'summary';
     els.pageDetail.hidden = isSum;
     els.pageSummary.hidden = !isSum;
@@ -285,20 +293,14 @@
   }
 
   function renderSummary() {
-    // 先同步月份下拉（选项与明细页一致），再按当前月份聚合
-    sumMonth = syncSumMonth();
-    const label = sumMonth && els.sumMonth.selectedIndex > 0 ? els.sumMonth.options[els.sumMonth.selectedIndex].text : '';
-    const s = L.salesSummary(state, sumMonth);
+    // 先同步月份选项（与明细页一致），再按当前所选月份聚合（数组，空=全部月份）
+    sumMonthFilter.sync(L.filterOptions(state).months);
+    const keys = sumMonthFilter.keys();
+    const s = L.salesSummary(state, keys);
     renderSumCards(s);
     renderSumTable(s);
     renderSumTop(s);
-    els.sumNote.textContent = label ? '当前统计：' + label : '当前统计：全部月份';
-  }
-
-  // 汇总的月份下拉：选项与明细页的账单月份一致，返回当前生效的月份值
-  function syncSumMonth() {
-    const options = L.filterOptions(state).months;
-    return fillSelect(els.sumMonth, options, sumMonth);
+    els.sumNote.textContent = keys.length ? '当前统计：' + sumMonthFilter.text() : '当前统计：全部月份';
   }
 
   function ratePct(rate) {
@@ -461,17 +463,14 @@
   function bindSummary() {
     els.tabDetail.addEventListener('click', () => switchPage('detail'));
     els.tabSummary.addEventListener('click', () => switchPage('summary'));
-    els.sumMonth.addEventListener('change', () => {
-      sumMonth = els.sumMonth.value;
-      renderSummary();
-    });
+    sumMonthFilter = createMonthFilter(els.sumMonthField, () => renderSummary());
     els.sumTopOutstanding.addEventListener('click', () => {
       sumTopMode = 'outstanding';
-      renderSumTop(L.salesSummary(state, sumMonth));
+      renderSumTop(L.salesSummary(state, sumMonthFilter.keys()));
     });
     els.sumTopReceived.addEventListener('click', () => {
       sumTopMode = 'received';
-      renderSumTop(L.salesSummary(state, sumMonth));
+      renderSumTop(L.salesSummary(state, sumMonthFilter.keys()));
     });
   }
 
@@ -484,7 +483,8 @@
   function renderOptions() {
     const options = L.filterOptions(state);
     filters.type = fillSelect(els.fType, options.types, filters.type);
-    filters.month = fillSelect(els.fMonth, options.months, filters.month);
+    detailMonthFilter.sync(options.months);
+    filters.month = detailMonthFilter.keys();
   }
 
   function statCard(cls, title, totalText, items) {
@@ -749,7 +749,8 @@
 
   function resetFilters() {
     filters.type = '';
-    filters.month = '';
+    filters.month = [];
+    detailMonthFilter.reset();
     filters.status = '';
     filters.check = '';
     filters.q = '';
@@ -766,13 +767,132 @@
     face.className = 'select-face ' + (filters.status === '' ? '' : STATUS_CLASS[status]);
   }
 
+  // ---------- 月份多选筛选 ----------
+  // 账单月份支持多选：点开筛选字段弹出复选面板，勾选即生效，面板保持打开可以继续勾选。
+  // 没有勾选任何月份时统计全部。selected 保存筛选键（'m:YYYY-MM' 或 't:原文'）。
+  function createMonthFilter(anchor, onChange) {
+    const face = anchor.querySelector('.month-face');
+    const pop = el('div', 'month-pop');
+    pop.setAttribute('role', 'group');
+    pop.setAttribute('aria-label', '选择账单月份，可多选');
+    doc.body.appendChild(pop);
+    const picker = { selected: [], options: [], open: false };
+
+    // 按钮上的文字：没有勾选显示“全部”；一两个直接列出；更多显示“xx 等 N 个月”
+    function faceText() {
+      if (!picker.selected.length) return '全部';
+      const names = picker.selected.map((k) => {
+        const hit = picker.options.find((o) => o[0] === k);
+        return hit ? hit[1] : k.startsWith('m:') ? k.slice(2) : k;
+      });
+      return names.length <= 2 ? names.join('、') : names[0] + ' 等 ' + names.length + ' 个月';
+    }
+
+    function syncFace() {
+      face.textContent = faceText();
+      face.classList.toggle('is-active', picker.selected.length > 0);
+    }
+
+    function renderList() {
+      const frag = doc.createDocumentFragment();
+      const all = el('button', 'month-opt' + (picker.selected.length ? '' : ' is-on'), '全部月份');
+      all.type = 'button';
+      all.addEventListener('click', () => {
+        picker.selected = [];
+        syncFace();
+        onChange(picker.selected.slice());
+        renderList();
+      });
+      frag.appendChild(all);
+      for (const [value, label] of picker.options) {
+        const on = picker.selected.indexOf(value) >= 0;
+        const opt = el('button', 'month-opt' + (on ? ' is-on' : ''), label);
+        opt.type = 'button';
+        opt.dataset.value = value;
+        opt.addEventListener('click', () => {
+          const i = picker.selected.indexOf(value);
+          if (i >= 0) picker.selected.splice(i, 1);
+          else picker.selected.push(value);
+          // 按选项顺序排列，按钮文字里的月份始终保持从小到大
+          picker.selected.sort((a, b) => picker.options.findIndex((o) => o[0] === a) - picker.options.findIndex((o) => o[0] === b));
+          syncFace();
+          onChange(picker.selected.slice());
+          renderList();
+        });
+        frag.appendChild(opt);
+      }
+      pop.replaceChildren(frag);
+    }
+
+    // 面板挂在按钮下方；下方放不下时往上挪，左右贴边时收进来
+    function place() {
+      const r = face.getBoundingClientRect();
+      const left = Math.max(8, Math.min(r.left, global.innerWidth - pop.offsetWidth - 8));
+      let top = r.bottom + 4;
+      if (top + pop.offsetHeight > global.innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 4);
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    }
+
+    function open() {
+      picker.open = true;
+      renderList();
+      pop.hidden = false;
+      place();
+      face.classList.add('is-open');
+      face.setAttribute('aria-expanded', 'true');
+    }
+
+    function close() {
+      if (!picker.open) return;
+      picker.open = false;
+      pop.hidden = true;
+      face.classList.remove('is-open');
+      face.setAttribute('aria-expanded', 'false');
+    }
+
+    face.addEventListener('click', () => (picker.open ? close() : open()));
+    // 点面板外面、按 Esc 关闭；页面或表格滚动时面板跟着锚点走，窗口大小变化时重新定位
+    doc.addEventListener('pointerdown', (e) => {
+      if (picker.open && !pop.contains(e.target) && !face.contains(e.target)) close();
+    });
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && picker.open) {
+        face.focus();
+        close();
+      }
+    });
+    doc.addEventListener('scroll', () => {
+      if (picker.open) place();
+    }, true);
+    global.addEventListener('resize', () => {
+      if (picker.open) place();
+    });
+
+    return {
+      sync(options) {
+        picker.options = options;
+        // 数据变化后已经不存在的月份不再保留选择
+        picker.selected = picker.selected.filter((k) => options.some((o) => o[0] === k));
+        syncFace();
+      },
+      reset() {
+        picker.selected = [];
+        syncFace();
+      },
+      keys: () => picker.selected.slice(),
+      text: () => faceText(),
+      close,
+    };
+  }
+
   function bindFilters() {
-    els.fType.addEventListener('change', () => {
-      filters.type = els.fType.value;
+    detailMonthFilter = createMonthFilter(els.fMonthField, (keys) => {
+      filters.month = keys;
       refresh();
     });
-    els.fMonth.addEventListener('change', () => {
-      filters.month = els.fMonth.value;
+    els.fType.addEventListener('change', () => {
+      filters.type = els.fType.value;
       refresh();
     });
     els.fCheck.addEventListener('change', () => {

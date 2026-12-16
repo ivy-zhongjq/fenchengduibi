@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>分成对比工具</title>
-  <link rel="stylesheet" href="styles.css?v=20261216b">
+  <link rel="stylesheet" href="styles.css?v=20261217a">
 </head>
 <body>
   <header class="topbar">
@@ -70,7 +70,7 @@
   <div id="pageDetail">
   <section class="toolbar" aria-label="筛选条件">
     <label class="field"><span class="field-label">分成类型</span><span class="select-wrap"><select id="fType"></select></span></label>
-    <label class="field"><span class="field-label">账单月份</span><span class="select-wrap"><select id="fMonth"></select></span></label>
+    <div class="field field-month" id="fMonthField"><span class="field-label">账单月份</span><button type="button" class="month-face" id="fMonthFace" aria-haspopup="true" aria-expanded="false" title="可多选：点开勾选要查看的月份，不选则显示全部">全部</button></div>
     <label class="field"><span class="field-label">是否对应</span><span class="select-wrap is-faced"><select id="fStatus"></select><span class="select-face" id="fStatusFace" aria-hidden="true">全部</span></span></label>
     <label class="field"><span class="field-label">是否已核对</span><span class="select-wrap"><select id="fCheck"><option value="">全部</option><option value="yes">已核对</option><option value="no">未核对</option></select></span></label>
     <label class="field field-search">
@@ -143,7 +143,7 @@
 
   <div id="pageSummary" hidden>
     <section class="toolbar" aria-label="汇总筛选条件">
-      <label class="field"><span class="field-label">账单月份</span><span class="select-wrap"><select id="sumMonth"></select></span></label>
+      <div class="field field-month" id="sumMonthField"><span class="field-label">账单月份</span><button type="button" class="month-face" id="sumMonthFace" aria-haspopup="true" aria-expanded="false" title="可多选：点开勾选要统计的月份，不选则统计全部">全部</button></div>
       <span class="sum-toolbar-note" id="sumNote"></span>
     </section>
 
@@ -264,10 +264,10 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="vendor/xlsx.full.min.js?v=20261216b"></script>
-  <script src="js/logic.js?v=20261216b"></script>
-  <script src="js/io.js?v=20261216b"></script>
-  <script src="js/cloud.js?v=20261216b"></script>
-  <script src="js/app.js?v=20261216b"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261217a"></script>
+  <script src="js/logic.js?v=20261217a"></script>
+  <script src="js/io.js?v=20261217a"></script>
+  <script src="js/cloud.js?v=20261217a"></script>
+  <script src="js/app.js?v=20261217a"></script>
 </body>
 </html>
