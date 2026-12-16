@@ -1066,6 +1066,39 @@ body {
   display: none;
 }
 
+/* 批量设置是否对应：蓝色系，与红色的删除类按钮区分 */
+.btn-bulk {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.btn-bulk:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.btn-bulk[hidden] {
+  display: none;
+}
+
+/* 未入台账：台账里没有这条数据，用台账的蓝色系提示 */
+.st-noinput {
+  background-color: var(--ledger-soft);
+  color: var(--ledger);
+}
+
 .btn-del-sel:hover {
   background: var(--danger);
   color: #fff;

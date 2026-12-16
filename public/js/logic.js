@@ -18,7 +18,9 @@
   // “匹配”后面带的是 U+2705 和 U+FE0F，与需求中的选项文字保持一致。
   const MATCHED = '匹配\u2705\uFE0F';
   const MISSING = '漏（补整条数据）';
-  const STATUSES = ['改已收款', '改分成款', '改分成类型', '改门店名称', MISSING, '改业务员', '改客户名称', MATCHED];
+  // 智数有这条数据、台账里没有时人工勾选；与“漏”方向相反，同样是只能单独选择的状态。
+  const NO_LEDGER = '未入台账';
+  const STATUSES = ['改已收款', '改分成款', '改分成类型', '改门店名称', MISSING, NO_LEDGER, '改业务员', '改客户名称', MATCHED];
   // 两边不一致的字段对应的选项。分成类型以台账的为准。
   const FIELD_STATUS = {
     分成类型: '改分成类型',
@@ -30,9 +32,9 @@
   };
   // “是否对应”可以同时选多个选项，用顿号连接。
   const STATUS_SEP = '、';
-  // “改…”这几项可以多选，顺序与表格的列一致；“匹配”和“漏”只能单独选择。
+  // “改…”这几项可以多选，顺序与表格的列一致；“匹配”、“漏”和“未入台账”只能单独选择。
   const CHANGE_STATUSES = FIELDS.map((f) => FIELD_STATUS[f]).filter(Boolean);
-  const SINGLE_STATUSES = [MATCHED, MISSING];
+  const SINGLE_STATUSES = [MATCHED, MISSING, NO_LEDGER];
   const STATUS_ORDER = CHANGE_STATUSES.concat(SINGLE_STATUSES);
   const SIDES = ['ledger', 'zhishu'];
   const SIDE_LABEL = { ledger: '台账', zhishu: '智数' };
@@ -1086,6 +1088,7 @@
     STATUS_SEP,
     MATCHED,
     MISSING,
+    NO_LEDGER,
     SIDES,
     SIDE_LABEL,
     NO_STATUS_FILTER,

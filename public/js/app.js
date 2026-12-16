@@ -20,6 +20,7 @@
     '改客户名称': 'st-change',
   };
   STATUS_CLASS[L.MATCHED] = 'st-match';
+  STATUS_CLASS[L.NO_LEDGER] = 'st-noinput';
   STATUS_CLASS[''] = 'st-empty';
   const PENDING_LABEL = '未选择';
   const SEARCH_FIELDS = ['门店名称', '客户名称', '业务员'];
@@ -167,6 +168,8 @@
     storeMapStateText: $('storeMapStateText'),
     btnDelSelected: $('btnDelSelected'),
     delSelCount: $('delSelCount'),
+    btnBulkStatus: $('btnBulkStatus'),
+    bulkSelCount: $('bulkSelCount'),
     btnDelZero: $('btnDelZero'),
     delZeroCount: $('delZeroCount'),
     mapTpl: $('mapRowTpl'),
@@ -966,6 +969,7 @@
   }
 
   function openPopover(anchor, pair) {
+    closeBulkPop();
     pop.anchor = anchor;
     pop.pair = pair;
     pop.el.hidden = false;
@@ -1145,10 +1149,127 @@
   // ---------- 批量删除 ----------
   // 勾选要删除的行，点「删除所选」确认后一次删除，可在提示中撤销。
 
+  // ---------- 批量设置是否对应 ----------
+  // 勾选列表第一列的复选框后，点「批量设置是否对应」打开与单行相同的选择面板；
+  // 点选项会把同样的勾选应用到所有选中的行（每行按单行面板的规则勾选/取消），
+  // 可在提示中撤销。匹配、漏、未入台账只能单独选，会覆盖行上已有的其它选项。
+
+  const bulkPop = { el: null, clear: null, open: false };
+
+  function buildBulkPop() {
+    const popEl = el('div', 'status-pop');
+    popEl.setAttribute('role', 'group');
+    popEl.setAttribute('aria-label', '批量设置是否对应');
+    popEl.hidden = true;
+    const head = el('div', 'pop-head');
+    head.append(el('span', 'pop-title', '批量设置是否对应'));
+    const clear = el('button', 'link-btn pop-clear', '清除选择');
+    clear.type = 'button';
+    head.appendChild(clear);
+    popEl.appendChild(head);
+    for (const [label, statuses] of [
+      ['可以多选', L.CHANGE_STATUSES],
+      ['只能单独选择', L.SINGLE_STATUSES],
+    ]) {
+      const group = el('div', 'pop-group');
+      group.appendChild(el('div', 'pop-group-label', label));
+      for (const st of statuses) {
+        const input = doc.createElement('input');
+        input.type = 'checkbox';
+        input.value = st;
+        const option = el('label', 'pop-opt');
+        option.append(input, el('span', 'opt-text ' + STATUS_CLASS[st], st));
+        group.appendChild(option);
+      }
+      popEl.appendChild(group);
+    }
+    popEl.addEventListener('change', (e) => {
+      if (e.target.matches('input')) applyBulkStatus(e.target.value);
+    });
+    clear.addEventListener('click', () => {
+      for (const input of popEl.querySelectorAll('input')) input.checked = false;
+      applyBulkStatus('');
+    });
+    doc.body.appendChild(popEl);
+    bulkPop.el = popEl;
+    bulkPop.clear = clear;
+    // 点面板外面、按 Esc 关闭；页面或表格滚动、窗口大小变化时面板跟着按钮走
+    doc.addEventListener('pointerdown', (e) => {
+      if (bulkPop.open && !popEl.contains(e.target) && !els.btnBulkStatus.contains(e.target)) closeBulkPop();
+    });
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && bulkPop.open) closeBulkPop();
+    });
+    doc.addEventListener('scroll', () => {
+      if (bulkPop.open) placeBulkPop();
+    }, true);
+    global.addEventListener('resize', () => {
+      if (bulkPop.open) placeBulkPop();
+    });
+  }
+
+  // value 是所选选项；空字符串表示清除所选行的「是否对应」。
+  function applyBulkStatus(value) {
+    const targets = [...selection].map((id) => index.pm.get(id)).filter(Boolean);
+    if (!targets.length) return;
+    const snaps = targets.map((p) => ({ id: p.id, status: p.status, manual: p.manual }));
+    for (const p of targets) {
+      p.status = value ? L.toggleStatus(p.status, value) : '';
+      p.manual = true;
+    }
+    saveSoon();
+    refresh();
+    bulkPop.clear.disabled = !targets.length;
+    toast('已更新 ' + targets.length + ' 行「是否对应」' + (value ? '：' + value : '：已清除'), {
+      label: '撤销',
+      onClick: () => {
+        for (const s of snaps) {
+          const p = index.pm.get(s.id);
+          if (p) {
+            p.status = s.status;
+            p.manual = s.manual;
+          }
+        }
+        saveSoon();
+        refresh();
+        bulkPop.clear.disabled = false;
+      },
+    });
+  }
+
+  function placeBulkPop() {
+    const r = els.btnBulkStatus.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, global.innerWidth - bulkPop.el.offsetWidth - 8));
+    let top = r.bottom + 4;
+    if (top + bulkPop.el.offsetHeight > global.innerHeight - 8) top = Math.max(8, r.top - bulkPop.el.offsetHeight - 4);
+    bulkPop.el.style.left = left + 'px';
+    bulkPop.el.style.top = top + 'px';
+  }
+
+  function openBulkPop() {
+    if (!selection.size) return;
+    closePopover();
+    bulkPop.open = true;
+    bulkPop.el.hidden = false;
+    bulkPop.clear.disabled = false;
+    placeBulkPop();
+    bulkPop.el.querySelector('input').focus({ preventScroll: true });
+  }
+
+  function closeBulkPop() {
+    if (!bulkPop.open) return;
+    bulkPop.open = false;
+    bulkPop.el.hidden = true;
+  }
+
   function updateDeleteButton() {
     const n = selection.size;
     els.btnDelSelected.hidden = n === 0;
     els.delSelCount.textContent = n ? '（' + n + '）' : '';
+    els.btnBulkStatus.hidden = n === 0;
+    els.bulkSelCount.textContent = n ? '（' + n + '）' : '';
+    // 一行都不选时批量面板没有作用对象，自动收起
+    if (!n) closeBulkPop();
   }
 
   // 表头的全选框：只作用于当前显示出来的行；部分选中时显示半选状态
@@ -2131,6 +2252,7 @@
     reindex();
 
     buildPopover();
+    buildBulkPop();
     // 导入过程里的任何意外报错都弹窗说明，不让按钮点了没反应
     const guardImport = (fn) => (...args) => {
       Promise.resolve().then(() => fn(...args)).catch((e) => {
@@ -2151,6 +2273,7 @@
     doc.getElementById('btnCloudDown').addEventListener('click', pullFromCloud);
     doc.getElementById('btnClear').addEventListener('click', clearAll);
     els.btnDelSelected.addEventListener('click', deleteSelected);
+    els.btnBulkStatus.addEventListener('click', () => (bulkPop.open ? closeBulkPop() : openBulkPop()));
     els.btnDelZero.addEventListener('click', deleteZeroAmounts);
     bindFilters();
     bindTable();

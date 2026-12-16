@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>分成对比工具</title>
-  <link rel="stylesheet" href="styles.css?v=20261217a">
+  <link rel="stylesheet" href="styles.css?v=20261218a">
 </head>
 <body>
   <header class="topbar">
@@ -79,6 +79,7 @@
     </label>
     <button type="button" class="link-btn" id="btnReset">重置筛选</button>
     <button type="button" class="btn-del-sel" id="btnDelSelected" hidden>删除所选<span id="delSelCount"></span></button>
+    <button type="button" class="btn-bulk" id="btnBulkStatus" hidden title="对勾选的行批量勾选/取消「是否对应」选项；匹配、漏、未入台账只能单独选，会覆盖行上已有的选项。可在提示中撤销">批量设置是否对应<span id="bulkSelCount"></span></button>
     <button type="button" class="btn-del-sel" id="btnDelZero" hidden title="分成对账收入和已收款金额都是 0（或空）的行一次删除；导入时带来的空行可以用它清理。删除后可在提示中撤销">删除零金额行<span id="delZeroCount"></span></button>
   </section>
 
@@ -264,10 +265,10 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="vendor/xlsx.full.min.js?v=20261217a"></script>
-  <script src="js/logic.js?v=20261217a"></script>
-  <script src="js/io.js?v=20261217a"></script>
-  <script src="js/cloud.js?v=20261217a"></script>
-  <script src="js/app.js?v=20261217a"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261218a"></script>
+  <script src="js/logic.js?v=20261218a"></script>
+  <script src="js/io.js?v=20261218a"></script>
+  <script src="js/cloud.js?v=20261218a"></script>
+  <script src="js/app.js?v=20261218a"></script>
 </body>
 </html>
