@@ -72,6 +72,22 @@
     return editDistance(x, y) <= 2;
   }
 
+  // 把搜索词折成金额数字：支持 ¥/￥ 前缀、千分位逗号（中英文逗号都行）；
+  // 不是纯数字写法（比如店名里的文字）返回 null，按纯文本搜索。
+  function parseSearchAmount(q) {
+    const m = String(q).trim().replace(/[¥￥\s,，]/g, '');
+    if (!m || !/^-?\d+(\.\d+)?$/.test(m)) return null;
+    const n = Number(m);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // 记录里的金额（数值或没解析出来的文本）与搜索金额是否相等（按分精度比较）。
+  // 没法解析成数字的金额文本不参与金额搜索。
+  function amountEq(v, n) {
+    const x = parseAmount(v);
+    return typeof x === 'number' && round2(x) === round2(n);
+  }
+
   function round2(n) {
     return Math.round(n * 100) / 100;
   }
@@ -910,7 +926,14 @@
       }
       const q = normText(f.q);
       if (q) {
-        const hit = recs.some((r) => ['门店名称', '客户名称', '业务员'].some((k) => normText(r[k]).includes(q)));
+        // 搜索词能解析成数字时同时按金额找：分成对账收入或已收款金额等于这个数
+        // 的行也算命中（支持 ¥/￥ 前缀和千分位逗号，如 ¥1,000.00）；
+        // 数字同时也按原文搜（比如输 2025 也能搜到 2025 年月份里的文字）
+        const amount = parseSearchAmount(f.q);
+        const hit = recs.some((r) => {
+          if (['门店名称', '客户名称', '业务员'].some((k) => normText(r[k]).includes(q))) return true;
+          return amount !== null && (amountEq(r.分成对账收入, amount) || amountEq(r.已收款金额, amount));
+        });
         if (!hit) return false;
       }
       return true;
@@ -1171,6 +1194,8 @@
     normText,
     editDistance,
     similarStore,
+    parseSearchAmount,
+    amountEq,
     round2,
     monthParts,
     monthKey,
