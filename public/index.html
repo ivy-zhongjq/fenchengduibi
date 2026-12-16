@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>分成对比工具</title>
-  <link rel="stylesheet" href="styles.css?v=20261216a">
+  <link rel="stylesheet" href="styles.css?v=20261216b">
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,7 @@
     </div>
     <div class="topbar-actions">
       <span class="save-state" id="saveState"></span>
-      <button type="button" class="map-state" id="storeMapState" title="点击查看、修改门店匹配表里的对应关系" hidden><span id="storeMapStateText"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
+      <button type="button" class="map-state" id="storeMapState" title="点击查看、填写门店匹配表里的对应关系；也可以导出成文件" hidden><span id="storeMapStateText"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
       <button type="button" class="btn" id="btnImportStoreMap" title="智数的门店名称与台账写法不一致时使用：导入智数分成时，自动按匹配表换成台账的门店名称">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
         导入门店匹配表
@@ -136,7 +136,7 @@
         <button type="button" class="btn" id="btnImportLedgerEmpty">导入台账分成</button>
         <button type="button" class="btn" id="btnImportZhishuEmpty">导入智数分成</button>
       </div>
-      <p class="req">支持 .xlsx、.xls、.csv 文件，表头需要包含：分成类型、账单月份、门店名称、客户名称、分成对账收入、已收款金额、业务员<br>智数的门店名称和台账写法不一致时，可以先「导入门店匹配表」，导入智数分成时会自动换成台账的门店名称<br>换电脑继续用：点「备份数据」带走文件后「恢复备份」，或「上传云端」后在新电脑「从云端拉取」</p>
+      <p class="req">支持 .xlsx、.xls、.csv 文件，表头需要包含：分成类型、账单月份、门店名称、客户名称、分成对账收入、已收款金额、业务员<br>智数的门店名称和台账写法不一致时，可以「导入门店匹配表」或点顶栏「门店匹配表」手动填写对应关系，导入智数分成时会自动换成台账的门店名称<br>换电脑继续用：点「备份数据」带走文件后「恢复备份」，或「上传云端」后在新电脑「从云端拉取」</p>
     </div>
   </main>
   </div>
@@ -264,10 +264,10 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="vendor/xlsx.full.min.js?v=20261216a"></script>
-  <script src="js/logic.js?v=20261216a"></script>
-  <script src="js/io.js?v=20261216a"></script>
-  <script src="js/cloud.js?v=20261216a"></script>
-  <script src="js/app.js?v=20261216a"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261216b"></script>
+  <script src="js/logic.js?v=20261216b"></script>
+  <script src="js/io.js?v=20261216b"></script>
+  <script src="js/cloud.js?v=20261216b"></script>
+  <script src="js/app.js?v=20261216b"></script>
 </body>
 </html>

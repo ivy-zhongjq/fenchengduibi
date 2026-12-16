@@ -1367,9 +1367,16 @@
 
   // ---------- 门店匹配表 ----------
 
+  // 顶栏的门店匹配表入口常驻显示：已设置时显示条数，未设置时提示可以点开手动填写
   function renderStoreMapState() {
-    els.storeMapState.hidden = !state.storeMap.length;
-    els.storeMapStateText.textContent = '门店匹配表：已导入 ' + state.storeMap.length + ' 条';
+    els.storeMapState.hidden = false;
+    els.storeMapStateText.textContent = state.storeMap.length
+      ? '门店匹配表：' + state.storeMap.length + ' 条'
+      : '门店匹配表：未设置';
+    els.storeMapState.classList.toggle('is-empty', !state.storeMap.length);
+    els.storeMapState.title = state.storeMap.length
+      ? '点击查看、修改门店匹配表里的对应关系；也可以导出成文件'
+      : '点击手动填写智数门店名称与台账门店名称的对应关系；也可以用「导入门店匹配表」导入文件';
   }
 
   // 导入门店匹配表：导入后替换已有的匹配表，已有的智数数据按新表调整名称并重新匹配。
@@ -1438,8 +1445,11 @@
     search.setAttribute('aria-label', '搜索门店名称');
     const add = el('button', 'btn', '添加一行');
     add.type = 'button';
+    const exportBtn = el('button', 'btn', '导出');
+    exportBtn.type = 'button';
+    exportBtn.title = '把左侧填写完整的对应关系按原样式（智数门店名称 / 台账门店名称）导出成 Excel 文件，可以再次导入或传给其他电脑';
     const tools = el('div', 'map-tools');
-    tools.append(search, add);
+    tools.append(search, add, exportBtn);
     const summary = el('p', 'map-summary');
     const headRow = el('tr');
     for (const text of ['智数门店名称', '', '台账门店名称', '说明', '']) {
@@ -1460,7 +1470,7 @@
       el(
         'p',
         'dialog-tip',
-        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。保存后，已有的智数数据中只有智数一边有数据的行会按新的表调整名称并重新匹配，已经两边匹配的行不变。'
+        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。保存后，已有的智数数据中只有智数一边有数据的行会按新的表调整名称并重新匹配，已经两边匹配的行不变。点「导出」可把左侧填写完整的对应关系按原样式存成 Excel 文件，方便再次导入或传给其他电脑。'
       )
     );
 
@@ -1531,6 +1541,18 @@
       search.value = '';
       renderRows();
       body.querySelector('input').focus();
+    });
+    // 导出：把当前列表里填写完整的对应关系按原导入样式导出，
+    // 调整后的匹配表可以存档、再次导入或传给其他电脑继续用。
+    exportBtn.addEventListener('click', () => {
+      const rows = draft.filter((row) => row.from.trim() && row.to.trim());
+      if (!rows.length) {
+        toast('还没有填写完整的对应关系，无法导出');
+        return;
+      }
+      const result = IO.buildStoreMapWorkbook(rows);
+      global.XLSX.writeFile(result.wb, result.fileName);
+      toast('已导出 ' + result.rowCount + ' 条对应关系：' + result.fileName);
     });
     body.addEventListener('input', (e) => {
       const input = e.target.closest('input[data-side]');

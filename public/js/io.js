@@ -335,6 +335,20 @@
     return { wb, fileName: '分成对比结果_' + stamp + '.xlsx', rowCount: rows.length };
   }
 
+  // 生成门店匹配表的导出工作簿：表头与导入格式一致（智数门店名称 / 台账门店名称），
+  // 按原样式导出，导出的文件可以直接再次导入，或传给其他电脑继续用。
+  function buildStoreMapWorkbook(rows) {
+    const header = [STORE_MAP_COLS.from[0], '台账门店名称'];
+    const ws = XLSX.utils.aoa_to_sheet([header].concat(rows.map((row) => [row.from, row.to])));
+    ws['!cols'] = [{ wch: 28 }, { wch: 28 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '门店匹配表');
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = '' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes());
+    return { wb, fileName: '门店匹配表_' + stamp + '.xlsx', rowCount: rows.length };
+  }
+
   const api = {
     EXPORT_HEADER,
     normKey,
@@ -348,6 +362,7 @@
     findStoreCols,
     parseStoreMap,
     buildWorkbook,
+    buildStoreMapWorkbook,
   };
 
   if (isNode) module.exports = api;

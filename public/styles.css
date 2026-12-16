@@ -138,6 +138,17 @@ body {
   background: #d0e8ed;
 }
 
+/* 还没有对应关系时的入口：灰色弱化，提示点了可以手动填写 */
+.map-state.is-empty {
+  background: #eef1f4;
+  color: var(--text-2);
+}
+
+.map-state.is-empty:hover {
+  background: #e2e7ec;
+  color: var(--text);
+}
+
 .map-state:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
