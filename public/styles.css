@@ -1822,6 +1822,35 @@ body {
   outline-offset: 1px;
 }
 
+/* 调整方向按钮：以哪边的门店名称为最终写法，两态颜色区分 */
+.btn-dir {
+  padding: 2px 8px;
+  border: 1px solid var(--ledger);
+  border-radius: 999px;
+  background: var(--ledger-soft);
+  color: var(--ledger);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn-dir[data-dir="toZhishu"] {
+  border-color: var(--zhishu);
+  background: var(--zhishu-soft);
+  color: var(--zhishu);
+}
+
+.btn-dir:hover {
+  filter: brightness(0.96);
+}
+
+.btn-dir:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 /* 筛选开关按钮：金额重复等一键筛选，选中时高亮 */
 .btn-filter {
   height: 24px;

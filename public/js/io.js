@@ -30,6 +30,8 @@
   const STORE_MAP_COLS = {
     from: ['智数门店名称'],
     to: ['台账门店名称', '台账门店名', '门店名称'],
+    // 可选列：以哪边的门店名称为最终写法（值为“智数”时调整台账侧，“台账”或不填时调整智数侧）
+    dir: ['调整哪边', '最终写法', '方向'],
   };
 
   // 表格里肉眼看不见、但会影响列名比较的字符：零宽字符、软连字符、各种填充符等。
@@ -69,7 +71,8 @@
     const from = pick(STORE_MAP_COLS.from);
     const to = pick(STORE_MAP_COLS.to);
     if (from < 0 || to < 0 || from === to) return null;
-    return { from, to };
+    const dir = pick(STORE_MAP_COLS.dir);
+    return { from, to, dir };
   }
 
   function hasText(v) {
@@ -266,7 +269,12 @@
           const line = grid[j] || [];
           const from = line[cols.from];
           const to = line[cols.to];
-          if (hasText(from) && hasText(to)) rows.push({ from: String(from).trim(), to: String(to).trim() });
+          if (hasText(from) && hasText(to)) {
+            // 「调整哪边」列可缺省：值含“智数”时以智数门店名称为最终写法（调整台账侧）
+            const dirText = cols.dir >= 0 ? String(line[cols.dir] || '') : '';
+            const dir = dirText.includes('智数') ? 'toZhishu' : 'toLedger';
+            rows.push({ from: String(from).trim(), to: String(to).trim(), dir });
+          }
         }
         return { sheetName, headerRow: i + 1, rows };
       }
@@ -324,12 +332,12 @@
     return { wb, fileName: '分成对比结果_' + stamp + '.xlsx', rowCount: rows.length };
   }
 
-  // 生成门店匹配表的导出工作簿：表头与导入格式一致（智数门店名称 / 台账门店名称），
+  // 生成门店匹配表的导出工作簿：表头与导入格式一致（智数门店名称 / 台账门店名称 / 调整哪边），
   // 按原样式导出，导出的文件可以直接再次导入，或传给其他电脑继续用。
   function buildStoreMapWorkbook(rows) {
-    const header = [STORE_MAP_COLS.from[0], '台账门店名称'];
-    const ws = XLSX.utils.aoa_to_sheet([header].concat(rows.map((row) => [row.from, row.to])));
-    ws['!cols'] = [{ wch: 28 }, { wch: 28 }];
+    const header = [STORE_MAP_COLS.from[0], '台账门店名称', '调整哪边'];
+    const ws = XLSX.utils.aoa_to_sheet([header].concat(rows.map((row) => [row.from, row.to, row.dir === 'toZhishu' ? '智数' : '台账'])));
+    ws['!cols'] = [{ wch: 28 }, { wch: 28 }, { wch: 10 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '门店匹配表');
     const now = new Date();

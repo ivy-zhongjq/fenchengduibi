@@ -261,7 +261,9 @@
 
   // ---------- 数据结构 ----------
 
-  // storeMap 是门店匹配表：[{ from: 智数门店名称, to: 台账门店名称 }]
+  // storeMap 是门店匹配表：[{ from: 智数门店名称, to: 台账门店名称, dir: 'toLedger' | 'toZhishu' }]
+  // dir 为空或 'toLedger'（默认）时以台账门店名称为最终写法，调整智数侧；
+  // dir 为 'toZhishu' 时以智数门店名称为最终写法，调整台账侧。
   // typeMap 是分成类型对应表：[{ from: 智数的分成类型写法, to: 台账的分成类型写法 }]
   const DEFAULT_TYPE_MAP = [{ from: '盲盒宇宙', to: '盲盒分成' }];
 
@@ -301,10 +303,10 @@
         note: p.note || '',
         checked: !!p.checked,
       })),
-      // 旧版本保存的数据里没有门店匹配表
+      // 旧版本保存的数据里没有门店匹配表；dir 是后来加的方向，旧数据默认调整智数侧
       storeMap: (Array.isArray(saved.storeMap) ? saved.storeMap : [])
         .filter((row) => row && typeof row.from === 'string' && typeof row.to === 'string')
-        .map((row) => ({ from: row.from, to: row.to })),
+        .map((row) => ({ from: row.from, to: row.to, dir: row.dir === 'toZhishu' ? 'toZhishu' : 'toLedger' })),
       // 旧版本保存的数据里没有分成类型对应表，用内置默认
       typeMap: (Array.isArray(saved.typeMap) ? saved.typeMap : DEFAULT_TYPE_MAP)
         .filter((row) => row && typeof row.from === 'string' && typeof row.to === 'string')
@@ -708,33 +710,53 @@
   // 智数门店名称与表里对应的台账门店名称相同、对应多个台账门店名称、表里没有这个名称。
   // renamable 是会被调整的智数门店名称种数，
   // ambiguous 是因为对应多个台账门店名称而不调整的种数。
+  // 把一条匹配关系统一展开成「调整侧写法 → 最终侧写法」：
+  // dir 为空或 'toLedger'（默认）时调整智数侧：智数写法(from) → 台账写法(to)，最终用台账的写法；
+  // dir 为 'toZhishu' 时调整台账侧：台账写法(to) → 智数写法(from)，最终用智数的写法。
+  function storeMapDirection(row) {
+    return row.dir === 'toZhishu' ? { from: row.to, to: row.from } : { from: row.from, to: row.to };
+  }
+
   function storeNameIndex(storeMap) {
-    // 智数门店名称（比较键）→ 对应的台账门店名称（比较键 → 表里第一次出现的写法）
+    // 调整侧门店名称（比较键）→ 最终侧门店名称（比较键 → 表里第一次出现的写法）
     const targets = new Map();
     for (const row of storeMap) {
-      const to = String(row.to === null || row.to === undefined ? '' : row.to).trim();
-      const key = normText(row.from);
+      const d = storeMapDirection(row);
+      const to = String(d.to === null || d.to === undefined ? '' : d.to).trim();
+      const key = normText(d.from);
       if (!key || !to) continue;
       if (!targets.has(key)) targets.set(key, new Map());
       const list = targets.get(key);
-      // 写法不同但比较后相同的台账门店名称，取表里第一次出现的写法
+      // 写法不同但比较后相同的最终门店名称，取表里第一次出现的写法
       if (!list.has(normText(to))) list.set(normText(to), to);
     }
-    // 与智数门店名称不同的那些台账门店名称
+    // 与调整侧门店名称不同的那些最终门店名称
     const others = (key) => {
       const list = targets.get(key);
       return list ? [...list].filter(([k]) => k !== key) : [];
     };
     let renamable = 0;
     let ambiguous = 0;
-    for (const key of targets.keys()) {
+    // 按方向分别统计：toLedger=调整智数侧，toZhishu=调整台账侧
+    let renamableLedger = 0;
+    let renamableZhishu = 0;
+    for (const row of storeMap) {
+      const key = normText(storeMapDirection(row).from);
+      if (!key) continue;
       const n = others(key).length;
-      if (n === 1) renamable += 1;
-      else if (n > 1) ambiguous += 1;
+      if (n === 1) {
+        renamable += 1;
+        if (row.dir === 'toZhishu') renamableZhishu += 1;
+        else renamableLedger += 1;
+      } else if (n > 1) {
+        ambiguous += 1;
+      }
     }
     return {
       renamable,
       ambiguous,
+      renamableLedger,
+      renamableZhishu,
       lookup(name) {
         const list = others(normText(name));
         return list.length === 1 ? list[0][1] : '';
@@ -745,12 +767,16 @@
     };
   }
 
-  // 导入智数数据前，把每一行的门店名称按门店匹配表换成台账的门店名称。
+  // 导入数据前，把每一行的门店名称按门店匹配表换成最终采用的写法。
+  // dir 指定处理哪个方向：'toLedger'（默认，导入智数时用）把智数写法换成台账写法；
+  // 'toZhishu'（导入台账时用）把台账写法换成智数写法。
   // 返回 { rows, renamed, renames }：renames 是被调整的写法清单 [{ from, to }]（同一种写法只记一条），
   // 没有匹配表或没有需要调整的行时就是传入的 rows。
-  function mapStoreNames(storeMap, rows) {
-    if (!storeMap.length) return { rows, renamed: 0, renames: [] };
-    const index = storeNameIndex(storeMap);
+  function mapStoreNames(storeMap, rows, dir) {
+    const wanted = dir || 'toLedger';
+    const list = storeMap.filter((row) => (row.dir === 'toZhishu' ? 'toZhishu' : 'toLedger') === wanted);
+    if (!list.length) return { rows, renamed: 0, renames: [] };
+    const index = storeNameIndex(list);
     let renamed = 0;
     const renames = new Map();
     const out = rows.map((row) => {
@@ -766,14 +792,27 @@
 
   // 导入或更换门店匹配表后调用：按匹配表调整已有智数数据的门店名称，
   // 再让只有一边有数据的行重新匹配。已经两边配好的行不改动。
+  // 保存门店匹配表后重算：以台账为最终写法的行调整智数单边记录的门店名称，
+  // 以智数为最终写法的行调整台账单边记录的门店名称；已经两边匹配的行不动。
+  // 然后重新匹配，把因为名称变化重新对得上的记录配上。
   function applyStoreMap(state) {
-    const index = storeNameIndex(state.storeMap);
-    const { mz } = pairMaps(state);
+    const { ml, mz } = pairMaps(state);
+    const idxLedger = storeNameIndex(state.storeMap.filter((row) => (row.dir || 'toLedger') !== 'toZhishu'));
+    const idxZhishu = storeNameIndex(state.storeMap.filter((row) => row.dir === 'toZhishu'));
     let renamed = 0;
     for (const rec of state.zhishu) {
       const pair = mz.get(rec.id);
       if (pair && pair.l !== null && pair.z !== null) continue;
-      const name = index.lookup(rec.门店名称);
+      const name = idxLedger.lookup(rec.门店名称);
+      if (name && name !== rec.门店名称) {
+        rec.门店名称 = name;
+        renamed += 1;
+      }
+    }
+    for (const rec of state.ledger) {
+      const pair = ml.get(rec.id);
+      if (pair && pair.l !== null && pair.z !== null) continue;
+      const name = idxZhishu.lookup(rec.门店名称);
       if (name && name !== rec.门店名称) {
         rec.门店名称 = name;
         renamed += 1;
@@ -1246,6 +1285,7 @@
     countNoteUpdates,
     addRecords,
     storeNameIndex,
+    storeMapDirection,
     mapStoreNames,
     applyStoreMap,
     applyZhishuTypeNorm,

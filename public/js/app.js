@@ -1531,7 +1531,9 @@
       return false;
     }
     // 导入智数数据时，先按门店匹配表把门店名称换成台账的门店名称，再判断重复和匹配
-    const mapped = side === 'zhishu' ? L.mapStoreNames(state.storeMap, rows) : { rows, renamed: 0, renames: [] };
+    // 导入前按门店匹配表换名：导入智数时按「以台账为准」的行把智数写法换成台账写法，
+    // 导入台账时按「以智数为准」的行把台账写法换成智数写法
+    const mapped = L.mapStoreNames(state.storeMap, rows, side === 'zhishu' ? 'toLedger' : 'toZhishu');
     rows = mapped.rows;
     const renamed = mapped.renamed;
     const duplicate = L.countDuplicates(state, side, rows);
@@ -1707,7 +1709,7 @@
   async function openStoreMapList() {
     // 修改的是匹配表的副本，保存之前不影响已有的数据
     // 草稿：弹窗里的编辑不影响已生效的匹配表，点保存才应用。「全部反向」会整体替换，所以用 let
-    let draft = state.storeMap.map((row) => ({ from: row.from, to: row.to }));
+    let draft = state.storeMap.map((row) => ({ from: row.from, to: row.to, dir: row.dir === 'toZhishu' ? 'toZhishu' : 'toLedger' }));
     let query = '';
     const search = doc.createElement('input');
     search.type = 'search';
@@ -1726,7 +1728,7 @@
     tools.append(search, add, exportBtn, flipAll);
     const summary = el('p', 'map-summary');
     const headRow = el('tr');
-    for (const text of ['智数门店名称', '', '台账门店名称', '说明', '']) {
+    for (const text of ['智数门店名称', '', '台账门店名称', '调整方向', '说明', '']) {
       const th = el('th', '', text);
       th.scope = 'col';
       headRow.appendChild(th);
@@ -1744,16 +1746,20 @@
       el(
         'p',
         'dialog-tip',
-        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配。保存后，已有的智数数据中只有智数一边有数据的行会按新的表调整名称并重新匹配，已经两边匹配的行不变。每行中间的 ⇄ 可以对调这一行的方向；两列顺序导反了时点「全部反向」一次对调整表。点「导出」可把左侧填写完整的对应关系按原样式存成 Excel 文件，方便再次导入或传给其他电脑。'
+        '导入智数分成时，会按这张表把智数的门店名称换成台账的门店名称后再匹配；也可以反过来以智数的写法为准，把台账的门店名称换成智数写法——每行用「调整方向」按钮选择以哪边为最终写法。保存后，对应侧只有一边有数据的行会按新的表调整名称并重新匹配，已经两边匹配的行不变。点「导出」可把左侧填写完整的对应关系（含调整方向）按原样式存成 Excel 文件，方便再次导入或传给其他电脑。'
       )
     );
 
-    // “说明”栏：没有填写完整的行保存时忽略；同一个智数门店名称对应多个台账门店名称时不调整；
-    // 会被采用的对应关系标出“会调整”，其余的行两边名称本来就一致
+    // “说明”栏：没有填写完整的行保存时忽略；调整侧的门店名称对应多个最终写法时不调整；
+    // 会被采用的对应关系标出“会调整”，其余的行两边名称本来就一致。
+    // 说明按行的方向描述：以台账为准调智数侧，以智数为准调台账侧。
     function noteOf(row, info) {
       if (!row.from.trim() || !row.to.trim()) return ['is-incomplete', '没有填写完整，保存时忽略'];
-      if (info.isAmbiguous(row.from)) return ['is-warn', '同一个智数门店名称对应多个台账门店名称，不调整'];
-      if (L.normText(info.lookup(row.from)) === L.normText(row.to)) return ['is-ok', '会调整'];
+      const d = L.storeMapDirection(row);
+      const side = row.dir === 'toZhishu' ? '台账' : '智数';
+      const finalSide = row.dir === 'toZhishu' ? '智数' : '台账';
+      if (info.isAmbiguous(d.from)) return ['is-warn', '同一个' + side + '门店名称对应多个' + finalSide + '门店名称，不调整'];
+      if (L.normText(info.lookup(d.from)) === L.normText(d.to)) return ['is-ok', '会调整' + side + '门店名称'];
       return ['', ''];
     }
 
@@ -1767,8 +1773,9 @@
     function renderSummary(info) {
       let text = '共 ' + draft.length + ' 条对应关系';
       if (draft.length) {
-        text += '，' + info.renamable + ' 种智数门店名称会调整为台账门店名称';
-        if (info.ambiguous) text += '，' + info.ambiguous + ' 种对应多个台账门店名称，不调整';
+        if (info.renamableLedger) text += '，' + info.renamableLedger + ' 种智数门店名称会调整为台账写法';
+        if (info.renamableZhishu) text += '，' + info.renamableZhishu + ' 种台账门店名称会调整为智数写法';
+        if (info.ambiguous) text += '，' + info.ambiguous + ' 种对应多个门店名称，不调整';
       }
       summary.textContent = text + '。';
     }
@@ -1783,18 +1790,29 @@
         tr.dataset.index = i;
         tr.querySelector('[data-side="from"]').value = row.from;
         tr.querySelector('[data-side="to"]').value = row.to;
+        setDirBtn(tr.querySelector('.btn-dir'), row);
         frag.appendChild(tr);
         setNote(tr, info);
       });
       if (!frag.childNodes.length) {
         const td = el('td', 'no-match', draft.length ? '没有符合搜索条件的对应关系。' : '还没有对应关系，点击“添加一行”新建。');
-        td.colSpan = 5;
+        td.colSpan = 6;
         const tr = el('tr');
         tr.appendChild(td);
         frag.appendChild(tr);
       }
       body.replaceChildren(frag);
       renderSummary(info);
+    }
+
+    // 方向按钮：显示这一行以哪边的门店名称为最终写法，点击切换
+    function setDirBtn(btn, row) {
+      const toZhishu = row.dir === 'toZhishu';
+      btn.textContent = toZhishu ? '台账→智数' : '智数→台账';
+      btn.dataset.dir = toZhishu ? 'toZhishu' : 'toLedger';
+      btn.title = toZhishu
+        ? '以智数门店名称为最终写法：台账门店名称会改成智数的写法。点击切换为以台账为准'
+        : '以台账门店名称为最终写法：智数门店名称会改成台账的写法。点击切换为以智数为准';
     }
 
     // 修改名称后只更新“说明”栏和汇总，不重绘输入框
@@ -1847,7 +1865,15 @@
         const tr = flip.closest('tr');
         const i = Number(tr.dataset.index);
         const row = draft[i];
-        draft[i] = { from: row.to, to: row.from };
+        draft[i] = { from: row.to, to: row.from, dir: row.dir };
+        renderRows();
+        return;
+      }
+      // 点「调整方向」切换以哪边的门店名称为最终写法
+      const dirBtn = e.target.closest('.btn-dir');
+      if (dirBtn) {
+        const i = Number(dirBtn.closest('tr').dataset.index);
+        draft[i] = Object.assign({}, draft[i], { dir: draft[i].dir === 'toZhishu' ? 'toLedger' : 'toZhishu' });
         renderRows();
         return;
       }
@@ -1861,8 +1887,10 @@
     const ok = await dialog({ title: '门店匹配表', node, okText: '保存', wide: true, initialFocus: search, sticky: true });
     if (!ok) return;
 
-    // 没有填写完整的行不保存
-    const rows = draft.filter((row) => row.from.trim() && row.to.trim()).map((row) => ({ from: row.from.trim(), to: row.to.trim() }));
+    // 没有填写完整的行不保存；方向一起保存
+    const rows = draft
+      .filter((row) => row.from.trim() && row.to.trim())
+      .map((row) => ({ from: row.from.trim(), to: row.to.trim(), dir: row.dir === 'toZhishu' ? 'toZhishu' : 'toLedger' }));
     state.storeMap = rows;
     const result = L.applyStoreMap(state);
     reindex();
