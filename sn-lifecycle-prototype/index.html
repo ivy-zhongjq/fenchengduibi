@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机台SN生命周期管理 · 原型 v5</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div>
+      <h1>机台SN生命周期管理</h1>
+      <p class="topbar-sub">跟踪与查询页 —— SN 从生成到报废的全链路留痕 · 只读，操作在源系统完成 · 原型 v5（对齐流程图 v5 · 7 主状态）· 数据为演示用假数据</p>
+    </div>
+    <div class="topbar-actions">
+      <span class="topbar-hint">操作均在源系统完成，本页不发起流程</span>
+      <button id="btn-export" class="btn" type="button">导出 CSV</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <section id="kanban" class="kanban" aria-label="生命周期阶段看板"></section>
+
+  <section class="filter-bar card">
+    <div class="filter-row">
+      <div class="f"><label for="f-sn">搜索 SN / 主板 / 智联宝 / 机台名称</label><input id="f-sn" placeholder="输入序列号或名称" size="24"></div>
+      <div class="f"><label for="f-stage">当前阶段</label><select id="f-stage"></select></div>
+      <div class="f"><label for="f-biz">机台状态</label><select id="f-biz"></select></div>
+      <div class="f"><label for="f-place">仓库 / 门店</label><select id="f-place"></select></div>
+      <div class="f"><label for="f-cust">客户</label><select id="f-cust"></select></div>
+      <div class="f"><label for="f-doctype">源单类型</label><select id="f-doctype"></select></div>
+      <button id="btn-more" class="btn-more" type="button">更多筛选 <span id="more-count" hidden></span></button>
+      <button id="btn-reset" class="btn-reset" type="button">重置</button>
+    </div>
+    <div id="more-filters" class="filter-row more" hidden>
+      <div class="f"><label for="f-src">来源系统</label><select id="f-src"></select></div>
+      <div class="f"><label for="f-repair">维修中</label><select id="f-repair"><option value="">全部</option><option value="1">仅看维修中</option></select></div>
+      <div class="f"><label for="f-act">激活状态</label><select id="f-act"><option value="">全部</option><option value="1">已激活</option><option value="0">未激活</option></select></div>
+      <div class="f"><label for="f-d1">最近事件（起）</label><input type="date" id="f-d1"></div>
+      <div class="f"><label for="f-d2">最近事件（止）</label><input type="date" id="f-d2"></div>
+    </div>
+  </section>
+
+  <section class="card table-card">
+    <div class="table-head">
+      <h2>机台SN清单</h2>
+      <span id="result-count" class="result-count"></span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>SN码</th>
+            <th>机台名称 / 编码</th>
+            <th>当前阶段</th>
+            <th>机台状态</th>
+            <th>归属（客户 · 门店 / 仓库）</th>
+            <th>主板序列号</th>
+            <th>智联宝序列号</th>
+            <th>源单类型 / 单号</th>
+            <th>最近事件</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<div id="overlay" class="overlay" hidden>
+  <aside id="drawer" class="drawer" aria-label="机台SN详情"></aside>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
