@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>机台 SN 全生命周期流程图 · v10</title>
+<title>机台 SN 全生命周期流程图 · v10.1</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: #F4F6FA; color: #1F2937; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 13px; line-height: 1.6; padding: 24px 16px 40px; }
+  body { background: #F4F6FA; color: #1F2937; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.65; padding: 24px 16px 40px; }
   .page { max-width: 1240px; margin: 0 auto; }
   h1 { font-size: 20px; font-weight: 700; }
   .sub { color: #64748B; font-size: 13px; margin-top: 4px; }
@@ -20,12 +20,17 @@
   .callout h2 { font-size: 14px; color: #A13B3B; margin-bottom: 8px; }
   .callout ol { margin-left: 20px; }
   .callout li { padding: 3px 0; }
-  .m-wrap { overflow-x: auto; }
-  .m-wrap .mermaid { display: flex; justify-content: center; min-width: 600px; }
+  .m-wrap { overflow: auto; }
+  .m-wrap .mermaid { display: block; }
+  .m-wrap svg { display: block; margin: 0 auto; }
+  .zoom-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  .zoom-bar button { min-width: 36px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; border: 1px solid #E3E8F0; border-radius: 6px; background: #F1F5F9; color: #475569; }
+  .zoom-bar button:hover { background: #E2E8F0; }
+  .zoom-label { font-size: 12px; color: #94A3B8; min-width: 42px; text-align: center; }
   .m-fallback { display: none; background: #F1F4F8; border: 1px dashed #B7C0CE; border-radius: 8px; padding: 16px; color: #64748B; text-align: center; }
   .chain-svg-wrap { overflow-x: auto; }
   .strip-note { background: #F8FAFC; border: 1px solid #E3E8F0; border-left: 3px solid #2458C5; border-radius: 6px; padding: 10px 14px; color: #475569; font-size: 12.5px; margin-top: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
   th, td { border: 1px solid #E3E8F0; padding: 7px 10px; text-align: left; vertical-align: top; }
   th { background: #F8FAFD; color: #475569; font-weight: 600; white-space: nowrap; }
   td.mono, .mono { font-family: "JetBrains Mono", Consolas, monospace; }
@@ -36,8 +41,8 @@
 </head>
 <body>
 <div class="page">
-  <h1>机台 SN 全生命周期流程图 · v10</h1>
-  <div class="sub">主轴：SN = 机台的身份证号 · 范畴收缩：报修归维修域，仅换件入台账</div>
+  <h1>机台 SN 全生命周期流程图 · v10.1</h1>
+  <div class="sub">主轴：SN = 机台的身份证号 · 范畴收缩：报修归维修域，仅换件入台账 · 图表可横向 / 纵向滚动，右上角可缩放</div>
 
   <!-- 设计主轴 -->
   <div class="card">
@@ -314,7 +319,7 @@ flowchart LR
     </table>
   </div>
 
-  <footer>v10 · 报修归维修域，仅换件入台账 · 定稿后以本图为准重新生成需求说明</footer>
+  <footer>v10.1 · 字号与缩放优化（v10 语义不变）· 定稿后以本图为准重新生成需求说明</footer>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
@@ -335,11 +340,11 @@ flowchart LR
   try {
     mermaid.parseError = function () { showFallbacks(); };
     mermaid.initialize({
-      startOnLoad: true,
+      startOnLoad: false,
       theme: "base",
       themeVariables: {
         fontFamily: "-apple-system, PingFang SC, Microsoft YaHei, sans-serif",
-        fontSize: "13px",
+        fontSize: "16px",
         primaryColor: "#F1F5F9",
         primaryTextColor: "#1F2937",
         primaryBorderColor: "#8A97A8",
@@ -347,8 +352,53 @@ flowchart LR
         clusterBkg: "#F8FAFC",
         clusterBorder: "#CBD5E1"
       },
-      flowchart: { curve: "basis", htmlLabels: true, nodeSpacing: 34, rankSpacing: 46, padding: 12 }
+      flowchart: { curve: "basis", htmlLabels: true, nodeSpacing: 36, rankSpacing: 48, padding: 12, useMaxWidth: false }
     });
+    var wraps = Array.prototype.slice.call(document.querySelectorAll(".m-wrap"));
+    var boxes = wraps.map(function (w) { return w.querySelector(".mermaid"); });
+    var zoomDone = false;
+    function setupZoom() {
+      if (zoomDone) return;
+      zoomDone = true;
+      wraps.forEach(function (wrap) {
+        var svg = wrap.querySelector("svg");
+        if (!svg) return;
+        var vb = svg.viewBox && svg.viewBox.baseVal;
+        var rect = svg.getBoundingClientRect();
+        var nw = (vb && vb.width) || rect.width || 0;
+        var nh = (vb && vb.height) || rect.height || 0;
+        if (!nw || !nh) return;
+        var scale = 1;
+        var bar = document.createElement("div");
+        bar.className = "zoom-bar";
+        bar.innerHTML = '<button type="button" data-a="out">－</button><span class="zoom-label">100%</span><button type="button" data-a="in">＋</button><button type="button" data-a="reset">还原</button>';
+        wrap.parentNode.insertBefore(bar, wrap);
+        var label = bar.querySelector(".zoom-label");
+        function apply() {
+          svg.setAttribute("width", Math.round(nw * scale));
+          svg.setAttribute("height", Math.round(nh * scale));
+          label.textContent = Math.round(scale * 100) + "%";
+        }
+        bar.addEventListener("click", function (ev) {
+          var t = ev.target;
+          var a = t && t.getAttribute ? t.getAttribute("data-a") : null;
+          if (!a) return;
+          if (a === "in") scale = Math.min(2.6, Math.round((scale + 0.2) * 10) / 10);
+          else if (a === "out") scale = Math.max(0.6, Math.round((scale - 0.2) * 10) / 10);
+          else scale = 1;
+          apply();
+        });
+        apply();
+      });
+    }
+    var run;
+    try { run = mermaid.run({ nodes: boxes }); } catch (e) { run = null; }
+    if (run && typeof run.then === "function") {
+      run.then(setupZoom).catch(function () { showFallbacks(); });
+      setTimeout(setupZoom, 4000);
+    } else {
+      setTimeout(setupZoom, 1200);
+    }
   } catch (e) {
     showFallbacks();
   }
