@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机台 SN 生命周期 · 条码管理</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topline" aria-hidden="true"></div>
+
+<div class="page">
+
+  <!-- ① 页头：页面名 + 一句话说明 + 导出 -->
+  <header class="page-head reveal" style="--d:0ms">
+    <div class="page-head-l">
+      <div class="title-row">
+        <svg class="title-barcode" viewBox="0 0 64 28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 2v24M8 2v18M13 2v24M19 2v12M19 18v8M25 2v24M31 2v18M36 2v24M42 2v12M42 18v8M48 2v24M53 2v18M58 2v24"/>
+        </svg>
+        <h1>机台 SN 生命周期</h1>
+        <span class="ver-chip">原型 v3 · 讨论稿</span>
+      </div>
+      <p class="page-desc">以 SN 为主线跟踪机台全生命周期与当前归属 · 本页只读，流程发起与纠错请在对应源系统完成</p>
+    </div>
+    <div class="page-head-r">
+      <button class="btn btn-ghost" id="btn-export" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        导出清单
+      </button>
+    </div>
+  </header>
+
+  <!-- ② 阶段看板：并列卡片，无标题（卡片即筛选入口） -->
+  <section class="kanban reveal" style="--d:70ms" id="kanban" aria-label="生命周期阶段看板"></section>
+
+  <!-- ③ 筛选区 -->
+  <section class="card filter-card reveal" style="--d:140ms">
+    <div class="filter-main">
+      <div class="field field-search">
+        <label class="f-label" for="f-docno">单据编码</label>
+        <div class="search-wrap">
+          <svg class="ic search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="f-docno" class="input" type="text" placeholder="搜源单号 / SN 码">
+        </div>
+      </div>
+      <div class="field"><label class="f-label" for="f-machine">机台名称</label><select id="f-machine" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-store">门店</label><select id="f-store" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-customer">客户</label><select id="f-customer" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-stage">当前阶段</label><select id="f-stage" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-biztype">业务类型</label><select id="f-biztype" class="input select"></select></div>
+      <div class="filter-actions">
+        <button class="btn btn-ghost" id="btn-more" type="button" aria-expanded="false">
+          更多筛选<span class="more-badge" id="more-badge" hidden>0</span>
+          <svg class="ic chev" id="more-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="btn btn-ghost btn-reset" id="btn-reset" type="button">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          重置
+        </button>
+      </div>
+    </div>
+    <div class="filter-more" id="filter-more" hidden>
+      <div class="field"><label class="f-label" for="f-k3">机台 K3 编码</label><input id="f-k3" class="input" type="text" placeholder="如 JTWL.A01"></div>
+      <div class="field"><label class="f-label" for="f-doctype">源单类型</label><select id="f-doctype" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-printed">是否打印</label><select id="f-printed" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-oa">OA 合同编号</label><input id="f-oa" class="input" type="text" placeholder="如 OA-HT-2026"></div>
+      <div class="field"><label class="f-label" for="f-salesman">K3 业务员</label><select id="f-salesman" class="input select"></select></div>
+      <div class="field"><label class="f-label" for="f-warehouse">仓库</label><select id="f-warehouse" class="input select"></select></div>
+    </div>
+  </section>
+
+  <!-- ④ 条码清单 -->
+  <section class="card table-card reveal" style="--d:210ms">
+    <div class="table-toolbar">
+      <span class="count-text" id="count-text">共 — 台</span>
+      <span class="toolbar-hint">点击行或「查看」打开只读详情 · 单号可在详情内跳转源系统</span>
+    </div>
+    <div class="table-scroll">
+      <table class="sn-table" aria-label="机台SN清单">
+        <thead>
+          <tr>
+            <th>SN 码</th><th>机台名称</th><th>机台 K3 编码</th><th>当前阶段</th>
+            <th>源单号</th><th>源单类型</th><th>是否打印</th><th>创建时间</th>
+            <th>业务类型</th><th>当前归属</th><th class="th-op">操作</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="foot-note reveal" style="--d:280ms">同步方式（实时接口 / 定时任务 / 手动导入）、频率与历史回填范围待技术确认（Q10）· 单号跳转地址规则与权限待确认</p>
+</div>
+
+<!-- ⑤ 只读详情抽屉 -->
+<div class="drawer-mask" id="drawer-mask" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="机台SN只读详情">
+  <div class="drawer-inner" id="drawer-inner"></div>
+</aside>
+
+<div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
