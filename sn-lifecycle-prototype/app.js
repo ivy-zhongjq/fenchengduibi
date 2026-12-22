@@ -1,4 +1,4 @@
-/* 条码管理系统 · 后台原型 v12（条码管理 + SN 档案 · 对齐流程图 v12 · 6 主状态 · 报修归维修域，仅换件入台账） */
+/* 条码管理系统 · 后台原型 v12.2（条码管理 + SN 档案 · 对齐流程图 v12 · 6 主状态 · 报修归维修域，仅换件入台账） */
 (function () {
   "use strict";
 
@@ -7,12 +7,12 @@
 
   /* ---------- 阶段定义 ---------- */
   var STAGES = [
-    { id: 1, name: "待使用", cls: "sc1", tag: "tg-st1", def: "SN 已生成 · 未关联机台使用" },
-    { id: 2, name: "已绑定", cls: "sc2", tag: "tg-st2", def: "已绑定主板（+智联宝）· 待入库" },
-    { id: 3, name: "在仓中", cls: "sc3", tag: "tg-st3", def: "新机库 / 二手仓 / 暂存区" },
-    { id: 4, name: "运营中", cls: "sc5", tag: "tg-st5", def: "出货绑定完成 · 归属已定 · 门店侧" },
-    { id: 5, name: "退货中", cls: "sc6", tag: "tg-st6", def: "退机流程已发起 · 退出运营中" },
-    { id: 6, name: "已报废", cls: "sc7", tag: "tg-st7", def: "流程终点 · 报废即终结" }
+    { id: 1, name: "待使用", cls: "sc1", tag: "tg-st1", icon: "barcode", def: "SN 已生成 · 未关联机台使用" },
+    { id: 2, name: "已绑定", cls: "sc2", tag: "tg-st2", icon: "scan-line", def: "已绑定主板（+智联宝）· 待入库" },
+    { id: 3, name: "在仓中", cls: "sc3", tag: "tg-st3", icon: "archive", def: "新机库 / 二手仓 / 暂存区" },
+    { id: 4, name: "运营中", cls: "sc5", tag: "tg-st5", icon: "store", def: "出货绑定完成 · 归属已定 · 门店侧" },
+    { id: 5, name: "退货中", cls: "sc6", tag: "tg-st6", icon: "undo-2", def: "退机流程已发起 · 退出运营中" },
+    { id: 6, name: "已报废", cls: "sc7", tag: "tg-st7", icon: "trash-2", def: "流程终点 · 报废即终结" }
   ];
   function stageOf(n) { for (var i = 0; i < STAGES.length; i++) if (STAGES[i].id === n) return STAGES[i]; return STAGES[0]; }
 
@@ -58,6 +58,60 @@
     for (var i = 0; i < RECORDS.length; i++) if (RECORDS[i].id === id) return RECORDS[i];
     return null;
   }
+  function uniq(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (v) {
+      if (v != null && v !== "" && !seen[v]) { seen[v] = 1; out.push(v); }
+    });
+    return out.sort(function (a, b) { return String(a).localeCompare(String(b), "zh"); });
+  }
+  /* 仓库口径：data.js 无 warehouse 字段，stage 3 的仓库名存于 store；stage<=2 在生产现场，stage>=4 不在仓 */
+  function warehouseOf(r) {
+    if (r.warehouse) return r.warehouse;
+    if (r.stage <= 2) return "生产现场";
+    if (r.stage === 3 && r.store) return r.store;
+    return "—";
+  }
+  function warehouseOptions() {
+    return uniq(RECORDS.map(function (r) {
+      return r.warehouse || (r.stage === 3 ? r.store : null);
+    }));
+  }
+  /* 单据号提取（不动 data.js）：入库 / 出库 / 退货 */
+  function inboundDocNo(r) {
+    var ev = r.events || [];
+    for (var i = 0; i < ev.length; i++) if (ev[i].action === "入库") return ev[i].docNo || "";
+    return "";
+  }
+  function outboundDocNo(r) {
+    var ev = r.events || [];
+    for (var i = 0; i < ev.length; i++) if (String(ev[i].action || "").indexOf("出库") >= 0) return ev[i].docNo || "";
+    return "";
+  }
+  function returnDocNo(r) {
+    var ev = r.events || [];
+    for (var i = 0; i < ev.length; i++) {
+      if (String(ev[i].action || "").indexOf("退货") >= 0 || String(ev[i].docType || "").indexOf("退货") >= 0) return ev[i].docNo || "";
+    }
+    return "";
+  }
+  function todayStr() {
+    var d = new Date();
+    function p(n) { return n < 10 ? "0" + n : "" + n; }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+  var sortState = { key: null, dir: 1 };
+  function sortLedger(list) {
+    if (!sortState.key) return list;
+    var dir = sortState.dir;
+    return list.slice().sort(function (a, b) {
+      var ka, kb;
+      if (sortState.key === "sn") { ka = a.sn || ""; kb = b.sn || ""; }
+      else if (sortState.key === "createdAt") { ka = a.createdAt || ""; kb = b.createdAt || ""; }
+      else { ka = a.docNo || ""; kb = b.docNo || ""; }
+      return ka === kb ? 0 : (ka > kb ? dir : -dir);
+    });
+  }
 
   /* ---------- 视图切换与 hash 路由 ---------- */
   var TITLES = { ledger: "条码管理", profile: "SN 档案" };
@@ -80,50 +134,62 @@
     renderLedger();
   }
 
-  /* ---------- 页面 1 · 机台SN台账 ---------- */
-  function statCard(label, num, cls) {
-    return '<div class="stat-card ' + cls + '"><div class="stat-num">' + num + '</div><div class="stat-label">' + label + '</div></div>';
-  }
+  /* ---------- 页面 1 · 条码管理 ---------- */
   function renderLedgerStats() {
-    var c3 = 0, c4 = 0, c5 = 0, undone = 0;
-    RECORDS.forEach(function (r) {
-      if (r.stage === 3) c3++;
-      if (r.stage === 4) c4++;
-      if (r.stage === 5) c5++;
-      if (r.marks && r.marks.length) undone++;
+    var counts = {};
+    STAGES.forEach(function (s) { counts[s.id] = 0; });
+    RECORDS.forEach(function (r) { if (counts[r.stage] != null) counts[r.stage]++; });
+    $("#stats-ledger").innerHTML = STAGES.map(function (s) {
+      return '<div class="stat-card stat-click ' + s.cls + '" data-stage="' + s.id + '" title="点击筛选「' + esc(s.name) + '」">' +
+        '<div class="stat-num">' + counts[s.id] + '</div>' +
+        '<div class="stat-label">' + I(s.icon, 13) + esc(s.name) + '</div></div>';
+    }).join("");
+    $$("#stats-ledger .stat-card").forEach(function (c) {
+      c.addEventListener("click", function () {
+        var sel = $("#f-stage");
+        var v = c.getAttribute("data-stage");
+        sel.value = (sel.value === v) ? "" : v;
+        renderLedger();
+      });
     });
-    $("#stats-ledger").innerHTML =
-      statCard("SN 总数", RECORDS.length, "stat-total") +
-      statCard("在仓中", c3, "sc3") +
-      statCard("运营中", c4, "sc5") +
-      statCard("退货中", c5, "sc6") +
-      statCard("手续未完", undone, "stat-warn");
   }
   function applyLedgerFilters() {
-    var kw = $("#f-kw").value.trim().toUpperCase();
+    var doc = $("#f-doc").value.trim().toUpperCase();
+    var mname = $("#f-mname").value.trim().toUpperCase();
+    var mcode = $("#f-mcode").value.trim().toUpperCase();
+    var store = $("#f-store").value.trim().toUpperCase();
+    var cust = $("#f-cust").value.trim().toUpperCase();
+    var doctype = $("#f-doctype").value;
+    var oa = $("#f-oa").value.trim().toUpperCase();
+    var salesman = $("#f-salesman").value;
+    var wh = $("#f-wh").value;
     var stage = $("#f-stage").value;
     var biz = $("#f-biz").value;
-    var src = $("#f-src").value;
     var d1 = $("#f-d1").value;
     var d2 = $("#f-d2").value;
     return RECORDS.filter(function (r) {
-      if (kw) {
-        var hay = [r.sn, r.mname, r.mcode, r.mb].join(" ").toUpperCase();
-        if (hay.indexOf(kw) < 0) return false;
+      if (doc) {
+        var hay = [r.docNo].concat((r.events || []).map(function (e) { return e.docNo; })).join(" ").toUpperCase();
+        if (hay.indexOf(doc) < 0) return false;
       }
+      if (mname && String(r.mname || "").toUpperCase().indexOf(mname) < 0) return false;
+      if (mcode && String(r.mcode || "").toUpperCase().indexOf(mcode) < 0) return false;
+      if (store && String(r.store || "").toUpperCase().indexOf(store) < 0) return false;
+      if (cust && String(r.customer || "").toUpperCase().indexOf(cust) < 0) return false;
+      if (doctype && r.doctype !== doctype) return false;
+      if (oa && String(r.oaContract || "").toUpperCase().indexOf(oa) < 0) return false;
+      if (salesman && r.salesman !== salesman) return false;
+      if (wh && warehouseOf(r) !== wh) return false;
       if (stage && String(r.stage) !== stage) return false;
       if (biz && r.biz !== biz) return false;
-      if (src && r.src !== src) return false;
-      var le = lastEv(r);
-      var ts = le ? String(le.ts).slice(0, 10) : "";
-      if (d1 && (!ts || ts < d1)) return false;
-      if (d2 && (!ts || ts > d2)) return false;
+      if (d1 && (!r.createdAt || r.createdAt < d1)) return false;
+      if (d2 && (!r.createdAt || r.createdAt > d2)) return false;
       return true;
     });
   }
   function renderLedger() {
     renderLedgerStats();
-    var list = applyLedgerFilters();
+    var list = sortLedger(applyLedgerFilters());
     var tb = $("#ledger-tbody");
     if (!list.length) {
       $("#ledger-empty").style.display = "block";
@@ -132,20 +198,22 @@
       $("#ledger-empty").style.display = "none";
       tb.innerHTML = list.map(function (r) {
         var s = stageOf(r.stage);
-        var marksHtml = (r.marks || []).map(function (m) {
-          return '<span class="mark-tag">' + I("triangle-alert", 11) + esc(m) + '</span>';
-        }).join("");
         return '<tr class="row-link" data-id="' + esc(r.id) + '">' +
           '<td><span class="sn mono">' + esc(r.sn) + '</span></td>' +
-          '<td><div class="m-main">' + esc(dash(r.mname)) + '</div><div class="sub mono">' + esc(dash(r.mcode)) + '</div></td>' +
-          '<td><div class="cell-chips"><span class="stage-tag ' + s.tag + '">' + esc(s.name) + '</span>' + marksHtml + '</div></td>' +
+          '<td>' + esc(dash(r.mname)) + '</td>' +
+          '<td class="mono hw">' + esc(dash(r.mcode)) + '</td>' +
+          '<td class="mono hw">' + esc(dash(r.docNo)) + '</td>' +
+          '<td>' + esc(dash(r.doctype)) + '</td>' +
+          '<td><div class="cell-chips"><span class="stage-tag ' + s.tag + '">' + esc(s.name) + '</span>' + markChips(r) + '</div></td>' +
           '<td>' + (r.biz ? '<span class="biz-tag">' + esc(r.biz) + '</span>' : '<span class="dim">—</span>') + '</td>' +
+          '<td>' + esc(warehouseOf(r)) + '</td>' +
           '<td>' + esc(dash(r.customer)) + '</td>' +
           '<td>' + esc(dash(r.store)) + '</td>' +
           '<td>' + esc(dash(r.salesman)) + '</td>' +
-          '<td class="mono hw">' + esc(dash(r.mb)) + '</td>' +
-          '<td class="mono hw">' + esc(dash(r.zlb)) + '</td>' +
-          '<td class="mono">' + esc(dash(r.createdAt)) + '</td>' +
+          '<td class="mono hw">' + esc(dash(inboundDocNo(r))) + '</td>' +
+          '<td class="mono hw">' + esc(dash(outboundDocNo(r))) + '</td>' +
+          '<td class="mono hw">' + esc(dash(returnDocNo(r))) + '</td>' +
+          '<td class="mono hw">' + esc(dash(r.createdAt)) + '</td>' +
           '<td><button class="link-btn" type="button" data-id="' + esc(r.id) + '">查看档案</button></td>' +
           '</tr>';
       }).join("");
@@ -153,11 +221,11 @@
     $("#ledger-count").textContent = "共 " + list.length + " 条记录 / 总 " + RECORDS.length + " 条";
   }
   function exportLedgerCsv() {
-    var heads = ["SN码", "机台名称", "机台编码", "当前状态", "机台状态", "客户", "门店仓库", "业务员", "主板序列号", "智联宝序列号", "建档时间", "手续标记"];
-    var rows = applyLedgerFilters().map(function (r) {
-      return [r.sn, r.mname, r.mcode, stageOf(r.stage).name, r.biz, r.customer, r.store, r.salesman, r.mb, r.zlb, r.createdAt, (r.marks || []).join("/")];
+    var heads = ["SN码", "机台名称", "机台 K3 编码", "原单号", "原单类型", "当前状态", "业务状态", "当前仓库", "客户名称", "门店名称", "K3 业务员", "入库单号", "出库单号", "退货单号", "创建时间"];
+    var rows = sortLedger(applyLedgerFilters()).map(function (r) {
+      return [r.sn, r.mname, r.mcode, r.docNo, r.doctype, stageOf(r.stage).name, r.biz || "", warehouseOf(r), r.customer, r.store, r.salesman, inboundDocNo(r), outboundDocNo(r), returnDocNo(r), r.createdAt];
     });
-    downloadCsv("机台SN台账.csv", heads, rows);
+    downloadCsv("条码管理-导出-" + todayStr() + ".csv", heads, rows);
   }
   function downloadCsv(filename, heads, rows) {
     var q = function (v) { v = v == null ? "" : String(v); return '"' + v.replace(/"/g, '""') + '"'; };
@@ -304,28 +372,45 @@
 
   /* ---------- 初始化 ---------- */
   function fillSelects() {
-    $("#f-stage").innerHTML = '<option value="">全部当前状态</option>' + STAGES.map(function (s) {
+    $("#f-stage").innerHTML = '<option value="">全部</option>' + STAGES.map(function (s) {
       return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
     }).join("");
-    var srcOpts = '<option value="">全部来源系统</option>' + SRC_SYS.map(function (s) {
-      return '<option value="' + esc(s) + '">' + esc(s) + '</option>';
+    $("#f-doctype").innerHTML = '<option value="">全部</option>' + uniq(RECORDS.map(function (r) { return r.doctype; })).map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
     }).join("");
-    $("#f-src").innerHTML = srcOpts;
+    $("#f-salesman").innerHTML = '<option value="">全部</option>' + uniq(RECORDS.map(function (r) { return r.salesman; })).map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+    }).join("");
+    $("#f-wh").innerHTML = '<option value="">全部</option>' + warehouseOptions().map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+    }).join("");
   }
   function resetLedger() {
-    ["#f-kw", "#f-stage", "#f-biz", "#f-src", "#f-d1", "#f-d2"].forEach(function (s) { $(s).value = ""; });
+    ["#f-doc", "#f-mname", "#f-mcode", "#f-store", "#f-cust", "#f-doctype", "#f-oa", "#f-salesman", "#f-wh", "#f-stage", "#f-biz", "#f-d1", "#f-d2"].forEach(function (s) { $(s).value = ""; });
     renderLedger();
   }
   function bindOnce() {
     /* 导航图标 */
     $$("[data-icon]").forEach(function (el) { el.innerHTML = I(el.getAttribute("data-icon"), 16); });
     /* 台账筛选 */
-    $("#f-kw").addEventListener("input", renderLedger);
-    ["#f-stage", "#f-biz", "#f-src", "#f-d1", "#f-d2"].forEach(function (s) {
+    ["#f-doc", "#f-mname", "#f-mcode", "#f-store", "#f-cust", "#f-oa"].forEach(function (s) {
+      $(s).addEventListener("input", renderLedger);
+    });
+    ["#f-doctype", "#f-salesman", "#f-wh", "#f-stage", "#f-biz", "#f-d1", "#f-d2"].forEach(function (s) {
       $(s).addEventListener("change", renderLedger);
     });
     $("#btn-ledger-reset").addEventListener("click", resetLedger);
     $("#btn-ledger-csv").addEventListener("click", exportLedgerCsv);
+    $$(".th-sort").forEach(function (th) {
+      th.addEventListener("click", function () {
+        var k = th.getAttribute("data-key");
+        if (sortState.key === k) sortState.dir = -sortState.dir;
+        else { sortState.key = k; sortState.dir = 1; }
+        $$(".th-sort").forEach(function (t) { t.classList.remove("asc", "desc"); });
+        th.classList.add(sortState.dir === 1 ? "asc" : "desc");
+        renderLedger();
+      });
+    });
     $("#ledger-tbody").addEventListener("click", function (ev) {
       var tr = ev.target.closest("tr[data-id]");
       if (!tr) return;

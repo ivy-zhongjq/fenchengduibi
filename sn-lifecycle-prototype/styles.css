@@ -1,4 +1,4 @@
-/* 机台SN管理 · 后台原型 v11 样式（SN 台账 + SN 档案 + 流水明细 · 浅色后台风格 · 无 dark 模式） */
+/* 条码管理系统 · 后台原型 v12.2 样式（条码管理 + SN 档案 · 浅色后台风格 · 无 dark 模式） */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
   --bg: #F4F6FA;
@@ -85,16 +85,21 @@ body {
 }
 .stat-num { font-size: 22px; font-weight: 700; font-family: var(--mono); }
 .stat-label { font-size: 12px; color: var(--sub); margin-top: 2px; }
-.stat-card.stat-total { border-left-color: var(--primary); }
-.stat-card.stat-total .stat-num { color: var(--primary); }
+.stat-label .ic { margin-right: 4px; }
+.stat-card.sc1 { border-left-color: #64748B; }
+.stat-card.sc1 .stat-num { color: #64748B; }
+.stat-card.sc2 { border-left-color: #2458C5; }
+.stat-card.sc2 .stat-num { color: #2458C5; }
 .stat-card.sc3 { border-left-color: #A16207; }
 .stat-card.sc3 .stat-num { color: #A16207; }
 .stat-card.sc5 { border-left-color: #18794C; }
 .stat-card.sc5 .stat-num { color: #18794C; }
 .stat-card.sc6 { border-left-color: #C2661B; }
 .stat-card.sc6 .stat-num { color: #C2661B; }
-.stat-card.stat-warn { border-left-color: #A13B3B; }
-.stat-card.stat-warn .stat-num { color: #A13B3B; }
+.stat-card.sc7 { border-left-color: #A13B3B; }
+.stat-card.sc7 .stat-num { color: #A13B3B; }
+.stat-click { cursor: pointer; }
+.stat-click:hover { box-shadow: 0 4px 14px rgba(36, 88, 197, .12); }
 
 /* ---------- 筛选条 ---------- */
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -103,7 +108,7 @@ body {
   background: #FFF; font-size: 12px; color: var(--text); outline: none;
 }
 .filters input:focus, .filters select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(36, 88, 197, .12); }
-#f-kw { width: 240px; font-family: var(--mono); }
+#f-doc, #f-mcode { font-family: var(--mono); }
 .filters .lbl { font-size: 12px; color: var(--sub); margin-left: 4px; }
 
 /* ---------- 按钮 ---------- */
@@ -130,7 +135,8 @@ body {
 /* ---------- 表格 ---------- */
 .table-card { padding: 10px 14px 14px; }
 .table-scroll { overflow-x: auto; }
-table.grid { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13px; }
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table-scroll table.grid { min-width: 1440px; }
 .grid thead th {
   position: sticky; top: 0; background: #F8FAFD; z-index: 2;
   text-align: left; padding: 8px 10px; font-weight: 600; color: var(--sub);
@@ -142,6 +148,10 @@ table.grid { width: 100%; min-width: 900px; border-collapse: collapse; font-size
 .grid tbody tr:last-child td { border-bottom: none; }
 .grid.row-link tbody tr[data-id] { cursor: pointer; }
 .grid.mini { font-size: 12.5px; }
+.th-sort { cursor: pointer; user-select: none; }
+.th-sort:hover { color: var(--primary); }
+.th-sort.asc::after { content: " ↑"; color: var(--primary); }
+.th-sort.desc::after { content: " ↓"; color: var(--primary); }
 .sn { color: var(--primary); font-weight: 600; font-size: 12.5px; }
 .sn-link { color: var(--primary); font-weight: 600; cursor: pointer; font-size: 12.5px; }
 .sn-link:hover { text-decoration: underline; }

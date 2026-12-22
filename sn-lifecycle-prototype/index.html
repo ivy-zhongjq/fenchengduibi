@@ -30,24 +30,40 @@
 
   <main class="content">
 
-    <!-- 页面 1 · 条码管理 -->
+    <!-- 页面 1 · 条码管理 · v12.2 -->
     <section class="view" data-view="ledger" id="view-ledger">
       <div class="stats-row" id="stats-ledger"></div>
 
       <div class="card">
         <div class="filters">
-          <input type="text" id="f-kw" placeholder="搜索 SN / 机台名称 / 机台编码 / 主板号">
-          <select id="f-stage" title="当前状态">
-            <option value="">全部当前状态</option>
-          </select>
-          <select id="f-biz" title="机台状态">
-            <option value="">全部机台状态</option>
+          <span class="lbl">单据编号</span>
+          <input type="text" id="f-doc" placeholder="模糊匹配原单 / 流水单号">
+          <span class="lbl">机台名称</span>
+          <input type="text" id="f-mname" placeholder="模糊匹配">
+          <span class="lbl">机台 K3 编码</span>
+          <input type="text" id="f-mcode" placeholder="模糊匹配">
+          <span class="lbl">门店名称</span>
+          <input type="text" id="f-store" placeholder="模糊匹配">
+          <span class="lbl">客户名称</span>
+          <input type="text" id="f-cust" placeholder="模糊匹配">
+          <span class="lbl">源单类型</span>
+          <select id="f-doctype"><option value="">全部</option></select>
+          <span class="lbl">OA 合同编号</span>
+          <input type="text" id="f-oa" placeholder="模糊匹配">
+          <span class="lbl">K3 业务员</span>
+          <select id="f-salesman"><option value="">全部</option></select>
+          <span class="lbl">仓库</span>
+          <select id="f-wh"><option value="">全部</option></select>
+          <span class="lbl">当前状态</span>
+          <select id="f-stage"><option value="">全部</option></select>
+          <span class="lbl">业务类型</span>
+          <select id="f-biz">
+            <option value="">全部</option>
             <option value="合作">合作</option>
             <option value="销售">销售</option>
             <option value="测试">测试</option>
           </select>
-          <select id="f-src" title="来源系统"><option value="">全部来源系统</option></select>
-          <span class="lbl">最近事件</span>
+          <span class="lbl">日期范围</span>
           <input type="date" id="f-d1" title="起始日期">
           <span class="lbl">至</span>
           <input type="date" id="f-d2" title="截止日期">
@@ -59,22 +75,27 @@
         <div class="toolbar">
           <span id="ledger-count">共 0 条记录</span>
           <span class="spacer"></span>
-          <button class="btn btn-primary" id="btn-ledger-csv">导出 CSV</button>
+          <button class="btn btn-primary" id="btn-ledger-csv">导出</button>
         </div>
         <div class="table-scroll">
           <table class="grid">
             <thead>
               <tr>
-                <th>SN码</th>
-                <th>机台</th>
+                <th class="th-sort" data-key="sn">SN码</th>
+                <th>机台名称</th>
+                <th>机台 K3 编码</th>
+                <th class="th-sort" data-key="docNo">原单号</th>
+                <th>原单类型</th>
                 <th>当前状态</th>
-                <th>机台状态</th>
-                <th>客户</th>
-                <th>门店/仓库</th>
-                <th>业务员</th>
-                <th>主板序列号</th>
-                <th>智联宝序列号</th>
-                <th>建档时间</th>
+                <th>业务状态</th>
+                <th>当前仓库</th>
+                <th>客户名称</th>
+                <th>门店名称</th>
+                <th>K3 业务员</th>
+                <th>入库单号</th>
+                <th>出库单号</th>
+                <th>退货单号</th>
+                <th class="th-sort" data-key="createdAt">创建时间</th>
                 <th>操作</th>
               </tr>
             </thead>
