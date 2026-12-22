@@ -28,7 +28,7 @@
   var STAGES = [
     { id: 1, name: "待使用", cls: "sc1", tag: "tg-st1", icon: "barcode",   def: "SN 已生成 · 未关联机台使用", tbd: null },
     { id: 2, name: "已绑定", cls: "sc2", tag: "tg-st2", icon: "scan-line", def: "已绑定主板（+智联宝）· 待入库", tbd: null },
-    { id: 3, name: "在库",   cls: "sc3", tag: "tg-st3", icon: "archive",   def: "新机库 / 二手仓 / 暂存区", tbd: null },
+    { id: 3, name: "在仓中",  cls: "sc3", tag: "tg-st3", icon: "archive",   def: "新机库 / 二手仓 / 暂存区", tbd: null },
     { id: 4, name: "运营中", cls: "sc5", tag: "tg-st5", icon: "store",     def: "出货绑定完成 · 归属已定 · 门店侧", tbd: null },
     { id: 5, name: "退货中", cls: "sc6", tag: "tg-st6", icon: "undo-2",    def: "退机流程已发起 · 退出运营中", tbd: null },
     { id: 6, name: "已报废", cls: "sc7", tag: "tg-st7", icon: "trash-2",   def: "流程终点 · 报废即终结", tbd: null }
@@ -163,7 +163,7 @@
   /* ── 清单 ── */
   function ownerCell(r) {
     if (r.customer) return '<div class="o-main">' + dash(r.customer) + "</div><div class='o-sub'>" + dash(r.store) + "</div>";
-    if (r.warehouse) return '<div class="o-main">' + dash(r.warehouse) + "</div><div class='o-sub'>" + (r.stage <= 2 ? "生产现场 · 未入库" : "机台在库归属") + "</div>";
+    if (r.warehouse) return '<div class="o-main">' + dash(r.warehouse) + "</div><div class='o-sub'>" + (r.stage <= 2 ? "生产现场 · 未入库" : "机台在仓归属") + "</div>";
     return '<div class="o-main">—</div><div class="o-sub">条码维度 · 未关联机台</div>';
   }
   function renderRows() {

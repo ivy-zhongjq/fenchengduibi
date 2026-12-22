@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机台SN全生命周期流程图 · v9</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+:root {
+  --bg: #F5F7FA;
+  --card: #FFFFFF;
+  --text: #1F2937;
+  --text-sub: #4B5563;
+  --text-faint: #94A3B8;
+  --border: #E2E8F0;
+  --primary: #2456A6;
+  --primary-soft: #EBF3FC;
+  --warn: #B45309;
+  --r-sm: 6px;
+  --r-md: 10px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  padding: 28px 16px 60px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+header { margin-bottom: 20px; }
+h1 { font-size: 21px; font-weight: 700; letter-spacing: .3px; }
+.sub { color: var(--text-faint); font-size: 12.5px; margin-top: 5px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+.callout {
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-bottom: 14px;
+}
+.callout b { color: var(--text); }
+h2 { font-size: 15.5px; font-weight: 700; margin: 4px 0 12px; }
+h2 .tag { font-size: 11px; font-weight: 500; color: var(--primary); background: var(--primary-soft); border-radius: 999px; padding: 2px 10px; margin-left: 8px; vertical-align: 2px; }
+.mermaid { display: flex; justify-content: center; overflow-x: auto; padding: 8px 0 4px; }
+.mermaid svg { max-width: 100%; height: auto; }
+.fallback { display: none; padding: 24px; text-align: center; color: var(--warn); font-size: 13px; background: #FDF6EC; border: 1px dashed #E7C48B; border-radius: var(--r-sm); }
+.strip-note { font-size: 12px; color: var(--text-faint); margin-top: 8px; }
+.concept li { margin: 6px 0 6px 18px; font-size: 13px; color: var(--text-sub); }
+.concept li b { color: var(--text); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+th, td { border: 1px solid var(--border); padding: 8px 11px; text-align: left; vertical-align: top; }
+th { background: #F1F5F9; font-weight: 600; white-space: nowrap; }
+td { color: var(--text-sub); }
+td b { color: var(--text); }
+.qid { font-weight: 700; color: var(--primary); white-space: nowrap; }
+footer { text-align: center; color: var(--text-faint); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>机台 SN 全生命周期流程图 · v9</h1>
+  <div class="sub">主轴：SN = 机台的身份证号 · 来源系统口径修正 + 补换智联宝特殊流程 · v8 保留未动</div>
+</header>
+
+<div class="card">
+  <h2>设计主轴：SN = 机台的身份证号</h2>
+  <ul class="concept">
+    <li><b>一码到底：</b>SN 只生成一次，赋码即"上户口"——绑定机台实体（机台名称 / 编码）；主板、智联宝都是这张身份证下的关联证件，可换绑，但身份永远不变。</li>
+    <li><b>状态只回答"此刻在哪"：</b>出库并完成首次绑定即「运营中」（归属已定，门店侧）；<b>已出货不再是独立状态</b>——归属在出货瞬间已确定，没有可观察的中间切换点。</li>
+    <li><b>所有流程写入流水：</b>不管动作发生在哪个页面 / 系统，一律写入<b>条码管理页的生命周期流水台账</b>，按 SN 汇总；推送到世宇后台 / 游艺宝后台由业务操作页按规则发起，条码管理页只收不推。</li>
+    <li><b>手续用标记，不立状态：</b>激活、关联绑定登记是运营手续（合作 / 测试机台），未完成挂标记、完成即清除，全程不触发状态变化；销售机台无此手续，不加标记。</li>
+    <li><b>履历只追加、不改写：</b>每个动作 = 一条带凭证的履历（时间 / 单据 / 操作人 / 数据来源），发生时按规则推送到世宇后台、游艺宝后台；条码管理页把所有履历按 SN 汇总成总台账。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="callout">
+    <b>对照 v8 的变化：</b><br>
+    ① 来源系统口径修正：不再出现 K3 / WMS / 海外售后——出入库数据经单据与扫码流程进入，售后统一为世宇商城；来源清单：SN生成 / 自检录入 / 仓库扫码 / 合作机台SN管理 / 运营审批 / 世宇商城 / OA；<br>
+    ② 补特殊流程：<b>售后换智联宝</b>（与换主板并列）——记录新旧智联宝序列号，同步双后台（游艺宝的智联宝 ↔ 门店绑定随之更新）；<br>
+    ③ 「在库」改名「<b>在仓中</b>」，与 运营中 / 退货中 句式统一；<br>
+    ④ 图二换件判断改为「更换部件」三分支：主板 / 智联宝 / 仅维修。
+  </div>
+
+  <h2>图一 · 主流程（一体化）</h2>
+  <div id="m1-fallback" class="fallback">流程图渲染失败：需联网加载 mermaid 渲染库。流程结构可参考下方「状态字典」与「特殊流程记录清单」。</div>
+  <pre class="mermaid">
+flowchart TD
+  subgraph P1["阶段一 · 生产赋码与绑定（车间 / 质检）"]
+    A1["机台生产完成<br/>单据：生产订单 / 采购订单 / 其他入库 / 简单生产入库"]
+    A2["生成机台 SN<br/>记录：创建时间 · 关联订单号 · 机台名称 / 编码 · 单据类型"]
+    A3["打印 SN 码并贴机<br/>记录：打印次数 · 打印人 · 是否已打印"]
+    A4["质检扫码绑定主板（自检录入）<br/>记录：主板 / 智联宝序列号 · 送检单号 · 检验人 · 操作人"]
+    A5{"主板绑定<br/>是否正确"}
+    A6["补绑 / 换绑<br/>留换绑记录"]
+    A7["状态：已绑定<br/>此阶段不同步外部系统"]
+    A1 --> A2
+    A2 --> A3
+    A3 --> A4
+    A4 --> A5
+    A5 -->|"错绑 / 漏绑"| A6
+    A6 --> A4
+    A5 -->|"正确"| A7
+  end
+
+  subgraph P2["阶段二 · 入库（仓库）"]
+    B1["入库<br/>生产入库 / 简单生产入库 / 其他入库<br/>状态：在仓中（仓库按实际）"]
+  end
+
+  subgraph P3["阶段三 · 扫码出货与首次绑定"]
+    C1["扫码出货<br/>销售 / 合作 / 测试出库 · 调拨 / 其他出库"]
+    C2{"机台是否<br/>有智联宝"}
+    C3["绑定智联宝 · 留记录"]
+    C4["选择门店"]
+    C5["首次绑定 SN-客户-门店<br/>记录：出库时间 / 单号 · 机台状态（合作 / 销售 / 测试）<br/>客户 / 门店 / 业务员 · OA 合同编号 · 过保日期 · 主板 / 智联宝快照"]
+    C6["推送双后台<br/>世宇后台：CRM 门店 + SN + 主板序列号<br/>游艺宝后台：智联宝 ↔ 门店绑定关系（已有则更新）"]
+    C7["状态：运营中<br/>归属已定 · 门店侧（持续至此，直至退货 / 报废）"]
+    C1 --> C2
+    C2 -->|"有且未绑定"| C3
+    C3 --> C4
+    C2 -->|"无智联宝"| C4
+    C4 --> C5
+    C5 --> C6
+    C6 --> C7
+  end
+
+  subgraph P4["阶段四 · 运营中的手续（虚线挂出 · 不触发状态变化）"]
+    D0{"机台状态"}
+    D1{"是否走<br/>激活流程"}
+    D2["门店扫码激活机台"]
+    D3["运营人员审批"]
+    D4["数据写入合作机台SN管理"]
+    D5["同步双后台<br/>世宇后台 + 游艺宝后台<br/>清除「未激活」标记"]
+    D6["合作机台SN管理<br/>关联绑定门店 / 客户"]
+    D7["同步双后台<br/>世宇后台 + 游艺宝后台<br/>清除「未登记」标记"]
+    D8["销售机台：无需激活 / 登记<br/>归属以出货绑定为准 · 不加标记"]
+    N1["测试机台不一定走激活"]
+    DH["手续完成 · 履历留痕<br/>状态保持：运营中"]
+    D0 -->|"合作 / 测试"| D1
+    D1 -->|"走激活"| D2
+    D2 --> D3
+    D3 --> D4
+    D4 --> D5
+    D5 --> DH
+    D1 -->|"不走激活"| D6
+    D6 --> D7
+    D7 --> DH
+    D1 -.-> N1
+    D0 -->|"销售"| D8
+    D8 --> DH
+  end
+
+  subgraph P5["阶段五 · 退货与回流"]
+    F0{"是否退机<br/>退货 / 到期回收"}
+    F1{"是否已有<br/>OA 退货单据"}
+    F2["销售生成 OA 退货单据<br/>之后才能扫码退货入库"]
+    F3["取退货流程编码<br/>退货 OA 完成时间"]
+    F4["扫码退货入库 · 解除绑定关系<br/>记录：入哪个仓库 · 到仓时间 · 操作人<br/>状态：在仓中（退货仓）· 退出运营中"]
+    F5["质检在退货仓<br/>再次机台检验"]
+    F6{"检验结论"}
+    F7["可再用 → 转二手仓<br/>二次销售 / 再合作"]
+    F0 -->|"退机"| F1
+    F1 -->|"无 OA 先到仓"| F2
+    F2 --> F4
+    F1 -->|"有 OA"| F3
+    F3 --> F4
+    F4 --> F5
+    F5 --> F6
+    F6 -->|"可再用"| F7
+    F7 -->|"重新走出库（回流闭环）"| C1
+  end
+
+  subgraph P6["阶段六 · 报废"]
+    G1["报废单<br/>状态：已报废 · 流程终点"]
+  end
+
+  X0["特殊流程（调拨换店 / 报修换板 / 状态变更）<br/>全部留记录 · 详见 图二"]
+
+  A7 --> B1
+  B1 --> C1
+  C7 --> F0
+  F0 -->|"不退"| C7
+  C7 -.->|"挂出"| X0
+  C7 -.->|"运营手续 · 不触发状态变化"| D0
+  F6 -->|"不可用"| G1
+
+  classDef state fill:#E8F1FB,stroke:#5B8DB8,color:#1E3A5F,font-weight:bold;
+  class A7,C7,G1 state;
+  </pre>
+</div>
+
+<div class="card">
+  <h2>主状态链<span class="tag">6 个状态 · 「已出货」已并入「运营中」</span></h2>
+  <svg viewBox="0 0 880 54" width="100%" height="auto" role="img" aria-label="主状态链">
+    <defs>
+      <marker id="sa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+        <path d="M1 1 L7 4 L1 7 Z" fill="#94A3B8"/>
+      </marker>
+    </defs>
+    <g font-size="13" font-weight="600" text-anchor="middle">
+      <rect x="16" y="14" width="92" height="28" rx="14" fill="#F1F4F8" stroke="#94A3B8"/><text x="62" y="33" fill="#475569">待使用</text>
+      <path d="M112 28 H134" stroke="#94A3B8" stroke-width="1.5" fill="none" marker-end="url(#sa)"/>
+      <rect x="140" y="14" width="92" height="28" rx="14" fill="#EBF1FC" stroke="#2458C5"/><text x="186" y="33" fill="#2458C5">已绑定</text>
+      <path d="M236 28 H258" stroke="#94A3B8" stroke-width="1.5" fill="none" marker-end="url(#sa)"/>
+      <rect x="264" y="14" width="80" height="28" rx="14" fill="#FBF3E3" stroke="#A16207"/><text x="304" y="33" fill="#A16207">在仓中</text>
+      <path d="M348 28 H370" stroke="#94A3B8" stroke-width="1.5" fill="none" marker-end="url(#sa)"/>
+      <rect x="376" y="14" width="92" height="28" rx="14" fill="#E8F4EE" stroke="#18794C"/><text x="422" y="33" fill="#18794C">运营中</text>
+      <path d="M472 28 H494" stroke="#94A3B8" stroke-width="1.5" fill="none" marker-end="url(#sa)"/>
+      <rect x="500" y="14" width="92" height="28" rx="14" fill="#FDF2E7" stroke="#C2661B"/><text x="546" y="33" fill="#C2661B">退货中</text>
+      <path d="M596 28 H618" stroke="#94A3B8" stroke-width="1.5" fill="none" marker-end="url(#sa)"/>
+      <rect x="624" y="14" width="92" height="28" rx="14" fill="#F9ECEC" stroke="#A13B3B"/><text x="670" y="33" fill="#A13B3B">已报废</text>
+    </g>
+  </svg>
+  <div class="strip-note">「运营中」= 出库 + 首次绑定完成即进入，归属已定、门店侧；激活 / 登记为运营手续（合作 / 测试机台），未完成挂标记、完成即清除，不影响状态；销售机台无此手续；退货入库后退出「运营中」。</div>
+</div>
+
+<div class="card">
+  <h2>图二 · 运营中之后的特殊流程<span class="tag">每条都带推送去向</span></h2>
+  <div id="m2-fallback" class="fallback">流程图渲染失败：需联网加载 mermaid 渲染库。各流程记录字段见下方清单。</div>
+  <pre class="mermaid">
+flowchart LR
+  Y0["运营中<br/>记录于条码管理页 · 流水台账"]
+  X1["客户内部调拨 / 换门店<br/>合作机台SN管理：调整关联绑定<br/>记录：调出 / 调入门店 · 客户 · 时间 · 操作人"]
+  SX1["推送双后台<br/>世宇后台：更新 CRM 门店<br/>游艺宝后台：更新 智联宝 ↔ 门店绑定"]
+  X2["门店报修<br/>生成维修工单（世宇商城）<br/>记录：工单号 · 故障 · 报修 / 完成时间"]
+  X3{"更换部件"}
+  X4["换绑主板（世宇商城）<br/>记录：新 / 旧主板序列号 · 换件时间<br/>操作人 · 数据来源"]
+  SX2["合作机台：同步合作机台SN管理<br/>→ 再推世宇后台 + 游艺宝后台<br/>（换宝同步更新 智联宝 ↔ 门店绑定）<br/>销售机台：后台口径待确认 Q3"]
+  X7["换绑智联宝（世宇商城）<br/>记录：新 / 旧智联宝序列号 · 换件时间<br/>操作人 · 数据来源"]
+  X5["仅维修 · 记录维修结果与完成时间<br/>含售后改版记录 · 数据来源"]
+  X6["机台状态变更（转合作 / 转销售）<br/>记录：变更前后机台状态<br/>关联出库 / 退货单号 · 业务员 · 操作人"]
+  SX3["是否同步双后台<br/>待确认 Q6"]
+
+  Y0 -.-> X1
+  X1 -->|"写入流水 · 状态不变"| Y0
+  X1 --> SX1
+  Y0 -.-> X2
+  X2 -->|"写入流水 · 状态不变"| Y0
+  X2 --> X3
+  X3 -->|"主板"| X4
+  X4 -->|"写入流水 · 状态不变"| Y0
+  X4 --> SX2
+  X3 -->|"智联宝"| X7
+  X7 -->|"写入流水 · 状态不变"| Y0
+  X7 --> SX2
+  X3 -->|"仅维修"| X5
+  X5 -->|"写入流水 · 状态不变"| Y0
+  Y0 -.-> X6
+  X6 -->|"写入流水 · 状态不变"| Y0
+  X6 --> SX3
+
+  classDef state fill:#E8F1FB,stroke:#5B8DB8,color:#1E3A5F,font-weight:bold;
+  class Y0 state;
+  </pre>
+</div>
+
+<div class="card">
+  <h2>图三 · 数据同步地图<span class="tag">谁发生 · 推给谁</span></h2>
+  <div id="m3-fallback" class="fallback">流程图渲染失败：需联网加载 mermaid 渲染库。同步关系见「统一记录规则」。</div>
+  <pre class="mermaid">
+flowchart LR
+  subgraph SRC["各业务操作（现有流程）"]
+    S1["车间：生成 SN / 打印 / 自检录入"]
+    S2["出入库单据<br/>入库 / 出库 / 退货 / 报废"]
+    S3["仓库扫码出货 · 首次绑定"]
+    S4["合作机台SN管理<br/>关联绑定 / 调拨 / 激活"]
+    S5["世宇商城：售后换主板 / 换智联宝"]
+    S6["OA：合同 / 退货 / 激活审批"]
+  end
+  subgraph MID["条码管理页"]
+    M["生命周期流水台账<br/>所有流程一律写入 · 按 SN 汇总"]
+  end
+  subgraph DST["后台推送（按规则发起）"]
+    T1["世宇后台<br/>CRM 门店 + SN + 主板序列号"]
+    T2["游艺宝后台<br/>智联宝 ↔ 门店绑定关系"]
+  end
+  S1 -->|"写入流水"| M
+  S2 -->|"写入流水"| M
+  S3 -->|"写入流水"| M
+  S4 -->|"写入流水"| M
+  S5 -->|"写入流水"| M
+  S6 -->|"写入流水"| M
+  S3 -->|"推送"| T1
+  S3 -->|"推送 · 已有则更新"| T2
+  S4 -->|"写入后同步"| T1
+  S4 -->|"写入后同步"| T2
+  S5 -->|"合作机台：同步"| S4
+  S5 -.->|"销售机台 · Q3"| T1
+  </pre>
+</div>
+
+<div class="card">
+  <h2>统一记录规则<span class="tag">所有事件通用</span></h2>
+  <table>
+    <tr><th style="width:180px">规则</th><th>说明</th></tr>
+    <tr><td><b>数据来源</b></td><td>每条事件都记录来源（哪个页面 / 流程回写：SN生成、自检录入、仓库扫码、合作机台SN管理、运营审批、世宇商城、OA；不直接标 K3 / WMS，出入库数据经单据与扫码流程进入）</td></tr>
+    <tr><td><b>通用字段</b></td><td>操作人 · 时间 · 关联单据号（单据类型 + 单号）</td></tr>
+    <tr><td><b>出库快照</b></td><td>出库时快照主板序列号 + 智联宝序列号（防换板后旧出库记录对不上）</td></tr>
+    <tr><td><b>退货解绑</b></td><td>退货入库时解除绑定关系（SN ↔ 主板 / 智联宝 / 门店），解绑动作本身留记录</td></tr>
+    <tr><td><b>推送规则</b></td><td>首次绑定、关联绑定、调拨调整、激活写入后：世宇后台更新 CRM 门店 + SN + 主板序列号；游艺宝后台更新智联宝 ↔ 门店绑定关系（已有则更新）</td></tr>
+    <tr><td><b>手续标记</b></td><td>仅合作 / 测试机台：激活、关联绑定登记未完成时挂「未激活 / 未登记」标记，完成即清除；销售机台无此手续、不加标记</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>状态字典（主状态 6 个）</h2>
+  <table>
+    <tr><th style="width:80px">状态</th><th>含义</th><th>进入触发（谁做）</th><th style="width:110px">下一步</th><th>依据单据</th></tr>
+    <tr><td><b>待使用</b></td><td>SN（条码）已生成，尚未关联机台使用</td><td>生成 SN（车间 / 系统按单）</td><td>已绑定</td><td>生产订单、采购订单、其他入库、简单生产入库</td></tr>
+    <tr><td><b>已绑定</b></td><td>SN 已贴码并绑定主板序列号（有智联宝则一并绑）</td><td>质检扫码（自检录入）</td><td>在仓中</td><td>送检单号</td></tr>
+    <tr><td><b>在仓中</b></td><td>机台在仓库中，含新机库、退货仓、二手仓</td><td>仓库入库 / 退货入库</td><td>运营中、已报废</td><td>生产入库、简单生产入库、其他入库、退货入库</td></tr>
+    <tr><td><b>运营中</b></td><td>出库并完成 SN-客户-门店首次绑定，归属已定、门店侧；激活 / 登记为运营手续，以标记展示、不影响状态</td><td>仓库扫码出货 + 首次绑定</td><td>退货中、已报废</td><td>销售出库、合作出库、测试出库、调拨、其他出库</td></tr>
+    <tr><td><b>退货中</b></td><td>退机流程已发起，机台未入库或未检验完；已退出「运营中」</td><td>销售 / OA / 门店</td><td>在仓中、已报废</td><td>销售退货单、其他出库单(退货)</td></tr>
+    <tr><td><b>已报废</b></td><td>流程终点，报废即终结</td><td>报废单</td><td>—</td><td>报废单据</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>特殊流程记录清单（这些都必须留痕）</h2>
+  <table>
+    <tr><th style="width:30px">#</th><th>场景</th><th>操作端 / 系统</th><th>必须记录的字段</th><th style="width:170px">状态 / 推送</th></tr>
+    <tr><td>1</td><td><b>主板错绑 / 漏绑补绑换绑</b></td><td>主板序列号绑定跟踪</td><td>旧主板序列号、新主板序列号、时间、操作人、原因、数据来源</td><td>状态不变</td></tr>
+    <tr><td>2</td><td><b>智联宝有无判断与绑定</b></td><td>仓库出货扫码</td><td>是否有智联宝、智联宝编号、绑定时间、操作人</td><td>状态不变</td></tr>
+    <tr><td>3</td><td><b>客户内部调拨 / 换门店</b></td><td>合作机台SN管理</td><td>调出门店、调入门店、客户、时间、操作人</td><td>状态不变 · 推送双后台</td></tr>
+    <tr><td>4</td><td><b>激活流程 / 不做激活的关联绑定</b></td><td>门店 / 运营 / 合作机台SN管理</td><td>激活：激活时间、审批人、门店；登记：门店、客户、绑定时间、操作人</td><td>状态不变 · 清除标记 · 推送双后台</td></tr>
+    <tr><td>5</td><td><b>门店报修 / 维修</b></td><td>售后</td><td>维修工单号、故障描述、报修时间、完成时间、处理方式、售后改版记录、数据来源</td><td>运营中 + 维修标记</td></tr>
+    <tr><td>6</td><td><b>维修换主板 / 换智联宝</b></td><td>世宇商城（售后操作）</td><td>新 / 旧主板（或智联宝）序列号、换件时间、操作人、数据来源</td><td>状态不变 · 合作机台：同步合作机台SN管理 → 双后台</td></tr>
+    <tr><td>7</td><td><b>机台状态变更（转合作 / 销售）</b></td><td>运营 / 仓库</td><td>变更前后机台状态、关联出库单 / 退货单号、业务员、时间、操作人</td><td>状态不变 · 推送待确认 Q7</td></tr>
+    <tr><td>8</td><td><b>退货：有 OA 退货单据</b></td><td>销售 / OA</td><td>退货流程编码、退货OA完成时间、机台是否到仓、入库仓库、操作人</td><td>运营中 → 退货中 → 在仓中</td></tr>
+    <tr><td>9</td><td><b>退货：无 OA 先到仓</b></td><td>销售 / 仓库</td><td>到仓时间、销售补生成的 OA 退货单号、扫码入库操作人</td><td>运营中 → 退货中 → 在仓中</td></tr>
+    <tr><td>10</td><td><b>退货仓质检</b></td><td>质检</td><td>检验结论、判定去向（二手仓 / 报废）、检验人、时间</td><td>决定在仓中或已报废</td></tr>
+    <tr><td>11</td><td><b>二手再出货</b></td><td>仓库</td><td>重新走出库与首次绑定，新客户 / 门店、出库日期、单号</td><td>在仓中 → 运营中</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>仍待确认</h2>
+  <table>
+    <tr><th style="width:60px">编号</th><th>问题</th></tr>
+    <tr><td class="qid">Q1</td><td>状态名「待使用」是否可用（备选：生成SN / 条码生成）</td></tr>
+    <tr><td class="qid">Q2</td><td>游艺宝后台同步范围：智联宝 ↔ 门店绑定关系之外，是否还需同步其他内容</td></tr>
+    <tr><td class="qid">Q3</td><td>销售机台换主板：除写入条码管理页流水外，是否还需同步世宇后台 / 游艺宝后台（合作机台已确认：合作机台SN管理 → 双后台）</td></tr>
+    <tr><td class="qid">Q4</td><td>「其他出库单(退货)」对应的实际退货场景</td></tr>
+    <tr><td class="qid">Q5</td><td>退货解绑范围：仅解主板 / 智联宝绑定，还是连门店绑定一并解除</td></tr>
+    <tr><td class="qid">Q6</td><td>机台状态变更（转合作 / 转销售）后，是否也同步世宇后台 + 游艺宝后台</td></tr>
+  </table>
+</div>
+
+<footer>v8 · 同步地图与流水语义修正 · v7 保留未动 · 定稿后同步更新需求说明与原型</footer>
+</div>
+
+<script>
+(function () {
+  var fail = function (id) { var el = document.getElementById(id); if (el) el.style.display = 'block'; };
+  if (typeof mermaid === 'undefined') { fail('m1-fallback'); fail('m2-fallback'); fail('m3-fallback'); return; }
+  try {
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'base',
+      themeVariables: {
+        fontFamily: '-apple-system, PingFang SC, Microsoft YaHei, sans-serif',
+        fontSize: '13px',
+        primaryColor: '#F1F5F9',
+        primaryTextColor: '#1F2937',
+        primaryBorderColor: '#8A97A8',
+        lineColor: '#64748B',
+        clusterBkg: '#F8FAFC',
+        clusterBorder: '#CBD5E1'
+      },
+      flowchart: { curve: 'basis', htmlLabels: true, nodeSpacing: 34, rankSpacing: 46, padding: 12 }
+    });
+  } catch (e) { fail('m1-fallback'); fail('m2-fallback'); fail('m3-fallback'); }
+})();
+</script>
+</body>
+</html>
