@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>机台SN管理 · 后台（演示）</title>
+<title>条码管理系统</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -12,12 +12,11 @@
 <aside class="sidebar">
   <div class="logo">
     <span class="logo-ic" data-icon="barcode"></span>
-    <span class="logo-text">机台SN管理<br><i>后台（演示）</i></span>
+    <span class="logo-text">条码管理系统<br><i>演示</i></span>
   </div>
   <nav class="nav">
-    <a href="#ledger" data-nav="ledger"><span class="nav-ic" data-icon="barcode"></span><span class="nav-label">机台SN台账</span></a>
-    <a href="#ledger-records" data-nav="records"><span class="nav-ic" data-icon="clipboard-list"></span><span class="nav-label">流水明细</span></a>
-    <a href="flowchart-v11.html" target="_blank" rel="noopener"><span class="nav-ic" data-icon="git-compare"></span><span class="nav-label">生命周期流程图</span></a>
+    <a href="#ledger" data-nav="ledger"><span class="nav-ic" data-icon="barcode"></span><span class="nav-label">条码管理</span></a>
+    <a href="flowchart-v12.html" target="_blank" rel="noopener"><span class="nav-ic" data-icon="git-compare"></span><span class="nav-label">生命周期流程图</span></a>
   </nav>
   <div class="side-foot">演示环境 · 假数据</div>
 </aside>
@@ -25,13 +24,13 @@
 <!-- 主体 -->
 <div class="main">
   <header class="topbar">
-    <h1 id="page-title">机台SN台账</h1>
+    <h1 id="page-title">条码管理</h1>
     <div class="topbar-right"><span class="avatar">运</span><span class="avatar-name">运营管理员 · 演示</span></div>
   </header>
 
   <main class="content">
 
-    <!-- 页面 1 · 机台SN台账 -->
+    <!-- 页面 1 · 条码管理 -->
     <section class="view" data-view="ledger" id="view-ledger">
       <div class="stats-row" id="stats-ledger"></div>
 
@@ -91,7 +90,7 @@
     <!-- 页面 2 · SN 档案 -->
     <section class="view" data-view="profile" id="view-profile" style="display:none">
       <div class="card profile-head">
-        <button class="btn" id="btn-back">← 返回台账</button>
+        <button class="btn" id="btn-back">← 返回条码管理</button>
         <div id="profile-header"></div>
       </div>
       <div class="tabs">
@@ -100,50 +99,6 @@
       </div>
       <div id="tab-info"></div>
       <div id="tab-flow" style="display:none"></div>
-    </section>
-
-    <!-- 页面 3 · 流水明细 -->
-    <section class="view" data-view="records" id="view-records" style="display:none">
-      <div class="card">
-        <div class="filters">
-          <input type="text" id="r-kw" placeholder="搜索 SN / 动作 / 单号">
-          <select id="r-src" title="来源系统"><option value="">全部来源系统</option></select>
-          <span class="lbl">日期</span>
-          <input type="date" id="r-d1" title="起始日期">
-          <span class="lbl">至</span>
-          <input type="date" id="r-d2" title="截止日期">
-          <button class="btn" id="btn-records-reset">重置</button>
-        </div>
-      </div>
-
-      <div class="card table-card">
-        <div class="toolbar">
-          <span id="records-count">共 0 条流水</span>
-          <span class="spacer"></span>
-          <span class="toolbar-hint">全量流水 · 按 SN 汇总 · 时间倒序</span>
-        </div>
-        <div class="table-scroll">
-          <table class="grid">
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>SN码</th>
-                <th>动作</th>
-                <th>单据类型</th>
-                <th>单号</th>
-                <th>地点</th>
-                <th>来源系统</th>
-                <th>操作人</th>
-                <th>摘要</th>
-              </tr>
-            </thead>
-            <tbody id="records-tbody"></tbody>
-          </table>
-        </div>
-        <div id="records-empty" class="empty">
-          没有匹配的流水<br><span class="sub">请调整筛选条件或点击「重置」清空筛选</span>
-        </div>
-      </div>
     </section>
 
   </main>

@@ -1,4 +1,4 @@
-/* 机台SN管理 · 后台原型 v11（SN 台账 + SN 档案 + 流水明细 · 对齐流程图 v11 · 6 主状态 · 报修归维修域，仅换件入台账） */
+/* 条码管理系统 · 后台原型 v12（条码管理 + SN 档案 · 对齐流程图 v12 · 6 主状态 · 报修归维修域，仅换件入台账） */
 (function () {
   "use strict";
 
@@ -60,7 +60,7 @@
   }
 
   /* ---------- 视图切换与 hash 路由 ---------- */
-  var TITLES = { ledger: "机台SN台账", profile: "SN 档案", records: "流水明细" };
+  var TITLES = { ledger: "条码管理", profile: "SN 档案" };
   function showView(name) {
     $$(".view").forEach(function (sec) {
       sec.style.display = (sec.getAttribute("data-view") === name) ? "" : "none";
@@ -76,7 +76,6 @@
     var h = location.hash || "#ledger";
     var m = h.match(/^#profile-(.+)$/);
     if (m) { openProfile(m[1]); return; }
-    if (h === "#ledger-records") { showView("records"); renderRecords(); return; }
     showView("ledger");
     renderLedger();
   }
@@ -303,68 +302,6 @@
     $("#tab-flow").style.display = (tab === "flow") ? "" : "none";
   }
 
-  /* ---------- 页面 3 · 流水明细 ---------- */
-  function allEvents() {
-    var out = [];
-    RECORDS.forEach(function (r) {
-      (r.events || []).forEach(function (e) {
-        out.push({ rec: r, e: e });
-      });
-    });
-    out.sort(function (a, b) { return a.e.ts === b.e.ts ? 0 : (a.e.ts < b.e.ts ? 1 : -1); });
-    return out;
-  }
-  function eventsTotal() {
-    var n = 0;
-    RECORDS.forEach(function (r) { n += (r.events || []).length; });
-    return n;
-  }
-  function summaryOf(e) {
-    var parts = (e.facts || []).slice(0, 2).map(function (f) { return f.k + ":" + f.v; });
-    (e.diff || []).forEach(function (d) { parts.push(d.label + ": " + d.from + "→" + d.to); });
-    return parts.join(" · ");
-  }
-  function renderRecords() {
-    var kw = $("#r-kw").value.trim().toUpperCase();
-    var src = $("#r-src").value;
-    var d1 = $("#r-d1").value;
-    var d2 = $("#r-d2").value;
-    var list = allEvents().filter(function (it) {
-      var e = it.e, r = it.rec;
-      if (kw) {
-        var hay = [r.sn, e.action, e.docNo, e.docType].join(" ").toUpperCase();
-        if (hay.indexOf(kw) < 0) return false;
-      }
-      if (src && e.sys !== src) return false;
-      var ts = String(e.ts).slice(0, 10);
-      if (d1 && (!ts || ts < d1)) return false;
-      if (d2 && (!ts || ts > d2)) return false;
-      return true;
-    });
-    var tb = $("#records-tbody");
-    if (!list.length) {
-      $("#records-empty").style.display = "block";
-      tb.innerHTML = "";
-    } else {
-      $("#records-empty").style.display = "none";
-      tb.innerHTML = list.map(function (it) {
-        var e = it.e;
-        return '<tr>' +
-          '<td class="mono">' + esc(e.ts) + '</td>' +
-          '<td><span class="sn mono sn-link" data-id="' + esc(it.rec.id) + '" title="点击查看该 SN 档案">' + esc(it.rec.sn) + '</span></td>' +
-          '<td>' + esc(e.action) + '</td>' +
-          '<td>' + esc(dash(e.docType)) + '</td>' +
-          '<td class="mono doc-link" data-doc="' + esc(e.docNo || "") + '" title="单号可跳源系统">' + esc(dash(e.docNo)) + '</td>' +
-          '<td>' + esc(dash(e.place)) + '</td>' +
-          '<td><span class="sys-chip">' + esc(dash(e.sys)) + '</span></td>' +
-          '<td>' + esc(dash(e.by)) + '</td>' +
-          '<td class="sum-cell">' + esc(summaryOf(e) || "—") + '</td>' +
-          '</tr>';
-      }).join("");
-    }
-    $("#records-count").textContent = "共 " + list.length + " 条流水 / 总 " + eventsTotal() + " 条";
-  }
-
   /* ---------- 初始化 ---------- */
   function fillSelects() {
     $("#f-stage").innerHTML = '<option value="">全部当前状态</option>' + STAGES.map(function (s) {
@@ -374,15 +311,10 @@
       return '<option value="' + esc(s) + '">' + esc(s) + '</option>';
     }).join("");
     $("#f-src").innerHTML = srcOpts;
-    $("#r-src").innerHTML = srcOpts;
   }
   function resetLedger() {
     ["#f-kw", "#f-stage", "#f-biz", "#f-src", "#f-d1", "#f-d2"].forEach(function (s) { $(s).value = ""; });
     renderLedger();
-  }
-  function resetRecords() {
-    ["#r-kw", "#r-src", "#r-d1", "#r-d2"].forEach(function (s) { $(s).value = ""; });
-    renderRecords();
   }
   function bindOnce() {
     /* 导航图标 */
@@ -405,18 +337,6 @@
       b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
     });
     $("#view-profile").addEventListener("click", function (ev) {
-      var doc = ev.target.closest(".doc-link");
-      if (doc) alert("演示原型：单号跳转源系统页面（" + doc.getAttribute("data-doc") + "）");
-    });
-    /* 流水 */
-    $("#r-kw").addEventListener("input", renderRecords);
-    ["#r-src", "#r-d1", "#r-d2"].forEach(function (s) {
-      $(s).addEventListener("change", renderRecords);
-    });
-    $("#btn-records-reset").addEventListener("click", resetRecords);
-    $("#records-tbody").addEventListener("click", function (ev) {
-      var sn = ev.target.closest(".sn-link");
-      if (sn) { location.hash = "#profile-" + sn.getAttribute("data-id"); return; }
       var doc = ev.target.closest(".doc-link");
       if (doc) alert("演示原型：单号跳转源系统页面（" + doc.getAttribute("data-doc") + "）");
     });
