@@ -3,109 +3,151 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>机台 SN 生命周期 · 条码管理页</title>
+<title>机台SN管理 · 后台（演示）</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<header class="topbar">
-  <div>
-    <h1>机台 SN 生命周期 · 条码管理页</h1>
-    <div class="sub">跟踪与查询页 —— SN 从生成到报废的全链路留痕 · 所有流程一律写入本页流水 · 原型 v10（对齐流程图 v10 · 6 主状态 · 报修归维修域，仅换件入台账）· 数据为演示用假数据</div>
+
+<!-- 左侧固定导航 -->
+<aside class="sidebar">
+  <div class="logo">
+    <span class="logo-ic" data-icon="barcode"></span>
+    <span class="logo-text">机台SN管理<br><i>后台（演示）</i></span>
   </div>
-</header>
-
-<main class="wrap">
-
-  <!-- 统计条 -->
-  <section id="stats" class="card" aria-label="统计条"></section>
-
-  <!-- 看板 -->
-  <section class="card">
-    <div class="sec-title">主状态看板（点击卡片 / 条纹可按阶段筛选）</div>
-    <div id="stage-strip"></div>
-    <div id="kanban"></div>
-  </section>
-
-  <!-- 筛选条 -->
-  <section class="card">
-    <div class="filters">
-      <input type="text" id="f-sn" placeholder="搜索 SN / 主板 / 单号">
-      <select id="f-stage" title="当前阶段">
-        <option value="">全部阶段</option>
-        <option value="1">待使用</option>
-        <option value="2">已绑定</option>
-        <option value="3">在仓中</option>
-        <option value="4">运营中</option>
-        <option value="5">退货中</option>
-        <option value="6">已报废</option>
-      </select>
-      <select id="f-biz" title="机台状态">
-        <option value="">全部机台状态</option>
-        <option value="合作">合作</option>
-        <option value="销售">销售</option>
-        <option value="测试">测试</option>
-      </select>
-      <select id="f-place" title="门店 / 仓库"><option value="">全部门店 / 仓库</option></select>
-      <select id="f-cust" title="客户"><option value="">全部客户</option></select>
-
-      <div id="more-filters">
-        <span class="lbl">更多：</span>
-        <select id="f-doctype" title="源单类型"><option value="">全部源单类型</option></select>
-        <select id="f-src" title="来源系统"><option value="">全部来源系统</option></select>
-        <select id="f-act" title="激活情况">
-          <option value="">激活 / 手续：全部</option>
-          <option value="已激活">已激活</option>
-          <option value="未激活">未激活</option>
-        </select>
-        <span class="lbl">最近事件</span>
-        <input type="date" id="f-d1" title="起始日期">
-        <span class="lbl">至</span>
-        <input type="date" id="f-d2" title="截止日期">
-      </div>
-    </div>
-  </section>
-
-  <!-- 工具行 + 表格 -->
-  <section class="card table-card">
-    <div class="toolbar" style="padding: 10px 14px;">
-      <span id="row-count">共 0 条记录</span>
-      <span id="sort-tip">点击表头可按 SN码 / 最近事件 排序</span>
-      <span class="spacer"></span>
-      <button class="btn" id="btn-more">更多筛选<span class="badge" id="more-badge"></span></button>
-      <button class="btn" id="btn-reset">重置</button>
-      <button class="btn btn-primary" id="btn-csv">导出 CSV</button>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th class="th-sort" data-key="sn">SN码</th>
-            <th>机台</th>
-            <th>当前阶段</th>
-            <th>机台状态</th>
-            <th class="col-owner">归属</th>
-            <th>主板 · 智联宝</th>
-            <th>源单</th>
-            <th class="th-sort" data-key="last">最近事件</th>
-          </tr>
-        </thead>
-        <tbody id="tbody"></tbody>
-      </table>
-    </div>
-    <div id="empty">
-      <div>没有匹配的记录</div>
-      <div class="sub">请调整筛选条件或点击「重置」清空筛选</div>
-    </div>
-  </section>
-
-  <div class="foot-note">原型 v10 · 6 主状态 · 所有流程一律写入本页流水 · 数据为演示用假数据</div>
-</main>
-
-<!-- 详情抽屉 -->
-<div id="mask"></div>
-<aside id="drawer" aria-label="SN 详情抽屉">
-  <div id="drawer-body"></div>
+  <nav class="nav">
+    <a href="#ledger" data-nav="ledger"><span class="nav-ic" data-icon="barcode"></span><span class="nav-label">机台SN台账</span></a>
+    <a href="#ledger-records" data-nav="records"><span class="nav-ic" data-icon="clipboard-list"></span><span class="nav-label">流水明细</span></a>
+    <a href="flowchart-v11.html" target="_blank" rel="noopener"><span class="nav-ic" data-icon="git-compare"></span><span class="nav-label">生命周期流程图</span></a>
+  </nav>
+  <div class="side-foot">演示环境 · 假数据</div>
 </aside>
+
+<!-- 主体 -->
+<div class="main">
+  <header class="topbar">
+    <h1 id="page-title">机台SN台账</h1>
+    <div class="topbar-right"><span class="avatar">运</span><span class="avatar-name">运营管理员 · 演示</span></div>
+  </header>
+
+  <main class="content">
+
+    <!-- 页面 1 · 机台SN台账 -->
+    <section class="view" data-view="ledger" id="view-ledger">
+      <div class="stats-row" id="stats-ledger"></div>
+
+      <div class="card">
+        <div class="filters">
+          <input type="text" id="f-kw" placeholder="搜索 SN / 机台名称 / 机台编码 / 主板号">
+          <select id="f-stage" title="当前状态">
+            <option value="">全部当前状态</option>
+          </select>
+          <select id="f-biz" title="机台状态">
+            <option value="">全部机台状态</option>
+            <option value="合作">合作</option>
+            <option value="销售">销售</option>
+            <option value="测试">测试</option>
+          </select>
+          <select id="f-src" title="来源系统"><option value="">全部来源系统</option></select>
+          <span class="lbl">最近事件</span>
+          <input type="date" id="f-d1" title="起始日期">
+          <span class="lbl">至</span>
+          <input type="date" id="f-d2" title="截止日期">
+          <button class="btn" id="btn-ledger-reset">重置</button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="toolbar">
+          <span id="ledger-count">共 0 条记录</span>
+          <span class="spacer"></span>
+          <button class="btn btn-primary" id="btn-ledger-csv">导出 CSV</button>
+        </div>
+        <div class="table-scroll">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>SN码</th>
+                <th>机台</th>
+                <th>当前状态</th>
+                <th>机台状态</th>
+                <th>客户</th>
+                <th>门店/仓库</th>
+                <th>业务员</th>
+                <th>主板序列号</th>
+                <th>智联宝序列号</th>
+                <th>建档时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody"></tbody>
+          </table>
+        </div>
+        <div id="ledger-empty" class="empty">
+          没有匹配的记录<br><span class="sub">请调整筛选条件或点击「重置」清空筛选</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面 2 · SN 档案 -->
+    <section class="view" data-view="profile" id="view-profile" style="display:none">
+      <div class="card profile-head">
+        <button class="btn" id="btn-back">← 返回台账</button>
+        <div id="profile-header"></div>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="info">档案信息</button>
+        <button class="tab-btn" data-tab="flow">流程明细</button>
+      </div>
+      <div id="tab-info"></div>
+      <div id="tab-flow" style="display:none"></div>
+    </section>
+
+    <!-- 页面 3 · 流水明细 -->
+    <section class="view" data-view="records" id="view-records" style="display:none">
+      <div class="card">
+        <div class="filters">
+          <input type="text" id="r-kw" placeholder="搜索 SN / 动作 / 单号">
+          <select id="r-src" title="来源系统"><option value="">全部来源系统</option></select>
+          <span class="lbl">日期</span>
+          <input type="date" id="r-d1" title="起始日期">
+          <span class="lbl">至</span>
+          <input type="date" id="r-d2" title="截止日期">
+          <button class="btn" id="btn-records-reset">重置</button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="toolbar">
+          <span id="records-count">共 0 条流水</span>
+          <span class="spacer"></span>
+          <span class="toolbar-hint">全量流水 · 按 SN 汇总 · 时间倒序</span>
+        </div>
+        <div class="table-scroll">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>SN码</th>
+                <th>动作</th>
+                <th>单据类型</th>
+                <th>单号</th>
+                <th>地点</th>
+                <th>来源系统</th>
+                <th>操作人</th>
+                <th>摘要</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody"></tbody>
+          </table>
+        </div>
+        <div id="records-empty" class="empty">
+          没有匹配的流水<br><span class="sub">请调整筛选条件或点击「重置」清空筛选</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
 
 <script src="./data.js"></script>
 <script src="./app.js"></script>
