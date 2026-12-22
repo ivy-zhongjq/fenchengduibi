@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机台 SN 生命周期流程图 v4 · 讨论稿</title>
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/mermaid.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f5f7fa; color: #1a1a1a; margin: 0; line-height: 1.6; }
+  .page-wrapper { max-width: 1400px; margin: 0 auto; padding: 36px 28px 60px; }
+  h1 { font-size: 23px; margin: 0 0 6px; }
+  .meta { font-size: 13px; color: #5b6472; margin-bottom: 20px; }
+  .meta em { font-style: normal; display: inline-block; background: #eef4ff; color: #1677FF; border-radius: 20px; padding: 2px 10px; font-size: 12px; margin-left: 8px; }
+  h2 { font-size: 16px; margin: 30px 0 6px; }
+  .desc { font-size: 13px; color: #5b6472; margin: 0 0 12px; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); padding: 22px; overflow-x: auto; }
+  .mermaid { display: flex; justify-content: center; min-width: 860px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip { padding: 3px 10px; border-radius: 20px; font-size: 12px; white-space: nowrap; }
+  .c0 { background: #f1f3f5; color: #64748b; border: 1px dashed #cbd5e1; }
+  .c1 { background: #ecfeff; color: #0891b2; }
+  .c3 { background: #fff4ec; color: #ea580c; }
+  .c5 { background: #ecfdf3; color: #16a34a; }
+  .c7 { background: #eceef1; color: #5b6472; }
+  .fix { background: #fff8f2; border-left: 3px solid #ea580c; border-radius: 8px; padding: 14px 16px; font-size: 13px; color: #7c2d12; margin-bottom: 8px; }
+  .fix ol { margin: 6px 0 0 18px; padding: 0; } .fix li { margin-bottom: 4px; }
+  .table-responsive { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 860px; }
+  th { background: #fafbfc; text-align: left; padding: 9px 12px; font-weight: 600; color: #5b6472; border-bottom: 1px solid #e5e9f0; white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid #f0f2f5; color: #444; vertical-align: top; }
+  td b { color: #1a1a1a; }
+  .del { color: #b42318; text-decoration: line-through; text-decoration-thickness: 1px; }
+  .foot { margin-top: 26px; font-size: 12px; color: #9aa4b2; }
+  @media (max-width: 768px) { .page-wrapper { padding: 18px 12px 36px; } .card { padding: 12px; } h1 { font-size: 19px; } }
+</style>
+</head>
+<body>
+<div class="page-wrapper">
+  <h1>机台 SN 生命周期流程图</h1>
+  <div class="meta">条码维度单独成泳道 · 机台主状态只留 3 个 · 动作全部是事件留痕<em>v4 · 2026-12-22</em></div>
+
+  <div class="fix">
+    本次修订（对照 v3）：
+    <ol>
+      <li><b>条码维度单独放</b>：批量生成 / 导入、生产领用、质检绑定、打印贴码全部画进「条码泳道」，条码状态只有「待使用 → 已启用」；不再把"已赋码 / 已绑定"塞进机台主状态</li>
+      <li><b>机台主状态收敛为 3 个</b>：在库 / 门店在用 / 已报废（含退货回流）。<span class="del">已赋码、已绑定、已出货、在用、退货中</span> 全部砍掉——"已出货/在用"拆分会产生长期停在中间态的机台（需求已明确：不设待确认类状态）；"退货中"在 OA 在途、货未到仓时机器实际仍在门店，退货是事件不是状态；"未入库（在制）"怪异且无人负责，资产自入库起才有台账意义，入库前在条码泳道跟踪</li>
+      <li><b>打印时机修正</b>：绑定完成后才生成并打印标签贴机（需求 5.2），v3 画反了</li>
+      <li>特殊流程 13 条全部保留为<b>事件留痕清单</b>，只改状态口径，记录字段不变</li>
+    </ol>
+  </div>
+
+  <h2>图一 · 条码泳道（条码维度，单独跟踪）</h2>
+  <p class="desc">条码状态只有两个：待使用 → 已启用。绑定与打印都是这条泳道上的动作。</p>
+  <div class="card">
+<pre class="mermaid">
+flowchart LR
+  subgraph L1["条码泳道（不占机台状态位）"]
+    Z1["待使用<br/>WMS条码 / excel条码<br/>批量生成 / 导入"]
+    Z2["生产领用<br/>依据：生产订单 / 采购订单"]
+    Z3["质检扫码绑定<br/>SN ↔ 主板序列号<br/>（智联宝有则同绑）"]
+    Z4{"绑定正确？"}
+    Z5["主板序列号绑定跟踪<br/>补绑 / 换绑 · 留痕"]
+    Z6["绑定完成<br/>生成并打印标签 · 贴机"]
+    Z7["条码启用<br/>机台进入生命周期：入库"]
+    Z1 --> Z2
+    Z2 --> Z3
+    Z3 --> Z4
+    Z4 -->|错绑 / 漏绑| Z5
+    Z5 --> Z3
+    Z4 -->|正确| Z6
+    Z6 --> Z7
+  end
+</pre>
+  </div>
+
+  <h2>图二 · 机台主状态轴（资产状态，只留 3 个）</h2>
+  <p class="desc">实线为机台流转与回流；虚线为事件留痕与数据同步——事件不改变主状态，只追加记录。</p>
+  <div class="card">
+<pre class="mermaid">
+flowchart LR
+  subgraph L2["机台主状态（自入库起算）"]
+    M1["在库<br/>新机库 / 二手仓 / 暂存区<br/>依据：生产 / 采购 / 其他入库 · 退货回仓"]
+    M2["门店在用<br/>业务类型：合作 / 销售 / 测试"]
+    M3{"到仓检验判定"}
+    M4["已报废<br/>流程终点<br/>可回收部件另行入库"]
+    M1 -->|"扫码出货：销售 / 合作 / 测试 / 调拨 / 其他出库<br/>首次绑定 SN-客户-门店"| M2
+    M2 -->|"退货 / 到期回收<br/>OA 流程编码 · 是否到仓"| M3
+    M3 -->|"可再用 → 入二手仓"| M1
+    M3 -->|不可用| M4
+    M2 -.->|直接报废处置| M4
+  end
+  E1["出货事件<br/>智联宝补绑（5.4）<br/>同步世宇后台 / 游艺宝"]
+  E2["在用事件（全部留痕）<br/>激活+运营审批 / 关联绑定<br/>调整门店 / 内部调拨<br/>维修 / 主板换绑 / 测试转合作"]
+  E1 -.-> M1
+  E1 -.-> M2
+  E2 -.-> M2
+  S1["同步：世宇后台（主板序列号）<br/>游艺宝（智联宝）"]
+  S1 -.待确认.-> M2
+</pre>
+  </div>
+  <div class="chips">
+    <span class="chip c0">条码 · 待使用</span><span class="chip c0">条码 · 已启用</span>
+    <span class="chip c3">在库</span><span class="chip c5">门店在用</span><span class="chip c7">已报废</span>
+  </div>
+
+  <h2>一、状态字典（3 个机台主状态 + 2 个条码状态）</h2>
+  <div class="card">
+    <div class="table-responsive">
+      <table>
+        <tr><th>状态</th><th>维度</th><th>含义</th><th>进入触发（谁做）</th><th>下一步</th><th>依据单据</th></tr>
+        <tr><td><span class="chip c0">待使用</span></td><td>条码</td><td>条码已批量生成 / 导入，尚未关联机台</td><td>系统 / 导入（WMS条码、excel条码）</td><td>已启用</td><td>WMS条码、excel条码</td></tr>
+        <tr><td><span class="chip c0">已启用</span></td><td>条码</td><td>绑定完成、标签已打印贴机，机台进入生命周期</td><td>质检绑定 + 打印贴码</td><td>（机台）在库</td><td>生产订单、采购订单</td></tr>
+        <tr><td><span class="chip c3">在库</span></td><td>机台</td><td>机台在仓库，用仓库字段区分新机库 / 二手仓 / 暂存区</td><td>仓库入库 / 退货回仓检验可再用</td><td>门店在用、已报废</td><td>生产入库、采购入库、其他入库、销售退货单</td></tr>
+        <tr><td><span class="chip c5">门店在用</span></td><td>机台</td><td>已出库绑定客户与门店，业务类型由出库单性质决定；维修挂本阶段（标记 + 工单号）</td><td>仓库扫码出货 + 首次绑定</td><td>在库（退货回流）、已报废</td><td>销售出库、合作出库、测试出库、调拨、其他出库</td></tr>
+        <tr><td><span class="chip c7">已报废</span></td><td>机台</td><td>流程终点，不再细分报废与回收拆解</td><td>到仓检验判定不可用 / 直接报废处置</td><td>—</td><td>报废单据</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>二、为什么砍掉这 5 个状态</h2>
+  <div class="card">
+    <div class="table-responsive">
+      <table>
+        <tr><th style="width:130px">v3 状态</th><th>砍掉理由</th><th>v4 里去哪了</th></tr>
+        <tr><td><span class="chip del">已赋码</span> <span class="chip del">已绑定</span></td><td>条码维度的事，不是机台资产状态——同一个 SN 的"码"和"机"混在一条轴上，正是看板总量失真的根源</td><td>条码泳道：待使用 → 已启用；绑定是泳道上的动作（留痕）</td></tr>
+        <tr><td><span class="chip del">已出货</span> <span class="chip del">在用</span></td><td>为"归属确认未走完"单独设状态，必然产生长期停在中间态的机台（激活未推广，很多机台永远到不了"在用"）；需求已明确不设待确认类状态</td><td>都算门店在用；激活 / 审批 / 关联绑定是事件记录，未完成的以悬置提示亮灯</td></tr>
+        <tr><td><span class="chip del">退货中</span></td><td>OA 在途、货未到仓时机器实际还在门店；设状态会让机器在"门店在用 ⇄ 退货中"反复跳</td><td>退货是事件（OA 流程编码 + 是否到仓 + 检验判定）；货未到仓时状态保持门店在用，到仓检验后变在库或已报废</td></tr>
+        <tr><td><span class="chip del">未入库（在制）</span></td><td>口径尴尬：既不在仓也不在店，五个使用角色没人对它负责；资产自入库起才有台账意义</td><td>入库前的绑定 / 打印 / 贴码在条码泳道跟踪</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>三、特殊流程记录清单（这些都必须留痕）</h2>
+  <div class="card">
+    <div class="table-responsive">
+      <table>
+        <tr><th>#</th><th>场景</th><th>操作端 / 系统</th><th>必须记录的字段</th><th>是否改主状态</th></tr>
+        <tr><td>1</td><td><b>主板错绑 / 漏绑补绑换绑</b></td><td>主板序列号绑定跟踪</td><td>旧主板序列号、新主板序列号、时间、操作人、原因</td><td>否</td></tr>
+        <tr><td>2</td><td><b>智联宝有无判断与补绑</b></td><td>仓库出货扫码</td><td>是否有智联宝、智联宝编号、绑定时间、操作人</td><td>否</td></tr>
+        <tr><td>3</td><td><b>送错门店纠正</b></td><td>合作机台SN管理</td><td>原绑定门店、纠正后门店、时间、操作人</td><td>否（仅改归属）</td></tr>
+        <tr><td>4</td><td><b>不做激活机台的关联绑定</b></td><td>合作机台SN管理</td><td>门店、客户、绑定时间、操作人</td><td>否（归属确认事件）</td></tr>
+        <tr><td>5</td><td><b>客户内部调拨到其他门店</b></td><td>合作机台SN管理</td><td>调出门店、调入门店、客户、时间、操作人</td><td>否（仅改归属）</td></tr>
+        <tr><td>6</td><td><b>门店报修 / 维修</b></td><td>售后</td><td>维修工单号、故障描述、报修时间、完成时间、处理方式</td><td>门店在用 + 维修标记</td></tr>
+        <tr><td>7</td><td><b>维修换主板</b></td><td>海外售后平台</td><td>SN 换绑到的新主板序列号、时间、操作人</td><td>否</td></tr>
+        <tr><td>8</td><td><b>测试机台转合作 / 销售</b></td><td>运营 / 仓库</td><td>变更前后业务类型、时间、操作人、关联单号</td><td>否（改业务类型）</td></tr>
+        <tr><td>9</td><td><b>退货：有 OA 退货单据</b></td><td>销售 / OA</td><td>退货流程编码、退货OA完成时间、机台是否到仓、入库仓库、操作人</td><td>货未到仓不改状态；到仓检验后 → 在库 / 已报废</td></tr>
+        <tr><td>10</td><td><b>退货：无 OA 先到仓</b></td><td>销售 / 仓库</td><td>到仓时间、补生成的 OA 退货单号、扫码入库操作人</td><td>同上</td></tr>
+        <tr><td>11</td><td><b>退货仓质检</b></td><td>质检</td><td>检验结论、判定去向（二手仓 / 报废）、检验人、时间</td><td>决定在库或已报废</td></tr>
+        <tr><td>12</td><td><b>二手再出货</b></td><td>仓库</td><td>重新走出库与首次绑定，新客户 / 门店、出库日期、单号</td><td>在库 → 门店在用</td></tr>
+        <tr><td>13</td><td><b>可回收部件入库</b></td><td>仓库</td><td>部件、入库仓库、时间、单号</td><td>—</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>四、仍待确认</h2>
+  <div class="card">
+    <div class="table-responsive">
+      <table>
+        <tr><th style="width:90px">编号</th><th>问题</th></tr>
+        <tr><td><b>Q1</b></td><td>游艺宝是否需要同步、同步哪些内容（目前只确认世宇后台同步 CRM门店+机台SN+主板序列号）</td></tr>
+        <tr><td><b>Q2</b></td><td>海外售后平台换绑主板的数据能否回写到条码管理页，回写频率</td></tr>
+        <tr><td><b>Q3</b></td><td>不做激活的合作 / 测试机台，是否也统一在合作机台SN管理登记归属后才生成归属确认事件</td></tr>
+        <tr><td><b>Q4</b></td><td>销售机台是否完全不进合作机台SN管理，售后保修维修记录挂在哪里</td></tr>
+        <tr><td><b>Q5</b></td><td>"其他出库单(退货)"对应的实际退货场景（映射为退货事件 + 数据修正标记）</td></tr>
+        <tr><td><b>Q6</b></td><td>状态命名是否可用：条码·待使用 / 已启用；机台·在库 / 门店在用 / 已报废</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="foot">v4 讨论稿。状态模型确认后，同步更新需求说明与原型（原型当前 v4 的"未入库（在制）"阶段将按本图删除，生命周期自入库起算，条码待使用保留为独立剥离条）。</div>
+</div>
+<script>
+  mermaid.initialize({ startOnLoad: false, theme: 'default', flowchart: { curve: 'basis', useMaxWidth: true } });
+  mermaid.run({ nodes: document.querySelectorAll('.mermaid') });
+</script>
+</body>
+</html>
