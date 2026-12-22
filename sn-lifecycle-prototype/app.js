@@ -26,7 +26,7 @@
 
   /* ── 6 主状态（对齐流程图 v7 · 已出货并入运营中） ── */
   var STAGES = [
-    { id: 1, name: "已赋码", cls: "sc1", tag: "tg-st1", icon: "barcode",   def: "SN 已按单号生成 · 未贴码绑定", tbd: null },
+    { id: 1, name: "待使用", cls: "sc1", tag: "tg-st1", icon: "barcode",   def: "SN 已生成 · 未关联机台使用", tbd: null },
     { id: 2, name: "已绑定", cls: "sc2", tag: "tg-st2", icon: "scan-line", def: "已绑定主板（+智联宝）· 待入库", tbd: null },
     { id: 3, name: "在库",   cls: "sc3", tag: "tg-st3", icon: "archive",   def: "新机库 / 二手仓 / 暂存区", tbd: null },
     { id: 4, name: "运营中", cls: "sc5", tag: "tg-st5", icon: "store",     def: "出货绑定完成 · 归属已定 · 门店侧", tbd: null },
