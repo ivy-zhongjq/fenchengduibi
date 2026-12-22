@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>条码管理 · 机台 SN 管理</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="barcode">
+<div class="app">
+
+  <!-- App Shell：左侧导航（唯一一份，页面不得改动） -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M16 5v14"/><path d="M21 5v14"/></svg>
+      </span>
+      <span class="brand-text">机台 SN 管理</span>
+    </div>
+    <nav class="nav">
+      <a class="nav-item active" href="index.html" data-nav="barcode" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M16 5v14"/><path d="M21 5v14"/></svg>
+        <span>条码管理</span>
+      </a>
+    </nav>
+    <div class="sidebar-foot">原型 v0.1</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="breadcrumb"><span>首页</span><span>/</span><span class="current">条码管理</span></div>
+      <div class="topbar-user">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>张敏</span><span class="muted">·</span><span class="muted">仓库管理员</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-head reveal" style="--i:0">
+        <h1>条码管理</h1>
+        <p>一台机台对应一个 SN，在这里查看每个 SN 的绑定关系和流转记录。</p>
+      </div>
+
+      <section class="panel filter-bar reveal" style="--i:1" id="filterForm">
+        <div class="field search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input class="input" id="fSn" type="text" placeholder="SN 号 / 机台名称 / 机台编码" aria-label="搜索">
+        </div>
+        <div class="field">
+          <label for="fFlow">流转状态</label>
+          <select class="select" id="fFlow"><option value="">全部</option></select>
+        </div>
+        <div class="field">
+          <label for="fMachine">机台状态</label>
+          <select class="select" id="fMachine"><option value="">全部</option></select>
+        </div>
+        <div class="filter-actions">
+          <button class="btn btn-primary" type="button" id="btnSearch">查询</button>
+          <button class="btn btn-ghost" type="button" id="btnReset">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            重置
+          </button>
+        </div>
+      </section>
+
+      <section class="panel reveal" style="--i:2">
+        <div class="panel-head"><h2>SN 列表</h2><span class="muted" id="totalText"></span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>SN 号</th><th>机台</th><th>流转状态</th><th>机台状态</th><th>客户</th><th>门店</th><th>最近更新</th><th></th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="pager"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="drawer-mask" id="drawerMask" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="SN 详情">
+  <div class="drawer-head">
+    <div>
+      <h2 id="dSn"></h2>
+      <div class="sub" id="dSub"></div>
+      <div class="drawer-tags" id="dTags"></div>
+    </div>
+    <button class="icon-btn" type="button" id="btnClose" aria-label="关闭">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
