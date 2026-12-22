@@ -131,6 +131,7 @@ tbody tr:hover { background: #F6F9FD; }
 .tg-st6 { color: var(--st6); background: var(--st6-bg); }
 .tg-st7 { color: var(--st7); background: var(--st7-bg); }
 .biz-tag { display: inline-block; font-size: 11px; color: var(--primary); background: var(--primary-soft); border-radius: 999px; padding: 1px 9px; }
+.mark-tag { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--text-sub); background: #F1F4F8; border: 1px dashed var(--border-strong); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
 .tag-plain { display: inline-block; font-size: 11px; color: var(--text-sub); background: #F1F4F8; border-radius: 999px; padding: 1px 9px; }
 .repair-chip, .pend-tag {
   display: inline-flex; align-items: center; gap: 3px; margin-left: 6px;

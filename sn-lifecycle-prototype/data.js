@@ -153,7 +153,8 @@ window.RECORDS = [
     id: "r10", sn: "SN260311007", mname: "欢乐马戏团", mcode: "JZ-2026-0311-04", stage: 4, biz: "合作",
     customer: "珠海海玩城游乐发展有限公司", store: "珠海拱北店", warehouse: "", mainboard: "MB-8823-4155", zlb: "ZLB-4C81-0091",
     doctype: "合作出库", docNo: "HZCK-20260311-02", src: "K3", createdAt: "2026-03-11 11:05", activated: null,
-    pending: [{ label: "关联绑定未登记 · 暂不算在用（Q3）" }],
+    marks: ["未激活", "未登记"],
+    pending: [],
     events: [
       { action: "条码生成", ts: "2026-03-11 11:05", docType: "生产订单", docNo: "MO-20260311-02", place: "总装车间", sys: "K3",
         facts: [{ k: "生成方式", v: "按生产订单生成" }] },
@@ -165,13 +166,13 @@ window.RECORDS = [
       { action: "出库 · 合作", ts: "2026-03-15 14:48", docType: "合作出库", docNo: "HZCK-20260311-02", place: "中山总仓·新机库", sys: "K3",
         by: "陈晓东",
         facts: [{ k: "客户", v: "珠海海玩城游乐发展有限公司" }, { k: "机台状态", v: "合作" }, { k: "OA 合同", v: "OA-HT-2026-0036" }, { k: "过保日期", v: "2027-06-01" }, { k: "业务员", v: "陈晓东" }, { k: "主板 / 智联宝快照", v: "MB-8823-4155 / ZLB-4C81-0091" }],
-        note: "首次绑定 SN-客户-门店完成，归属确认未走完，状态「已出货」。" }
+        note: "出库 + 首次绑定完成 → 状态「运营中」（归属已定）；激活 / 登记手续未完成，挂「未激活 / 未登记」标记，不影响状态。" }
     ]
   },
 
   /* ── 在用 ── */
   {
-    id: "r11", sn: "SN260309009", mname: "舞法舞女", mcode: "JZ-2026-0309-02", stage: 5, biz: "合作",
+    id: "r11", sn: "SN260309009", mname: "舞法舞女", mcode: "JZ-2026-0309-02", stage: 4, biz: "合作",
     customer: "中山乐派动漫科技有限公司", store: "中山金沙店", warehouse: "", mainboard: "MB-8823-6244", zlb: "ZLB-4C70-0157",
     doctype: "合作出库", docNo: "HZCK-20260309-01", src: "K3", createdAt: "2026-03-09 09:32", activated: "2026-03-14",
     repair: { wo: "RWO-20261214-06", area: "海外售后维修区" },
@@ -204,7 +205,7 @@ window.RECORDS = [
     ]
   },
   {
-    id: "r12", sn: "SN260428013", mname: "疯狂赛车", mcode: "JZ-2026-0428-06", stage: 5, biz: "销售",
+    id: "r12", sn: "SN260428013", mname: "疯狂赛车", mcode: "JZ-2026-0428-06", stage: 4, biz: "销售",
     customer: "深圳动次打次娱乐有限公司", store: "深圳龙华店", warehouse: "", mainboard: "MB-8823-4518", zlb: "ZLB-4C79-0220",
     doctype: "销售出库", docNo: "XSCK-20260428-03", src: "K3", createdAt: "2026-04-28 14:22", activated: "2026-05-06",
     pending: [],
@@ -226,7 +227,7 @@ window.RECORDS = [
     ]
   },
   {
-    id: "r13", sn: "SN260718026", mname: "萌猴跳跳机", mcode: "JZ-2026-0718-08", stage: 5, biz: "测试",
+    id: "r13", sn: "SN260718026", mname: "萌猴跳跳机", mcode: "JZ-2026-0718-08", stage: 4, biz: "测试",
     customer: "深圳星球电玩科技有限公司", store: "深圳福田店", warehouse: "", mainboard: "MB-8823-5033", zlb: "ZLB-4C80-0077",
     doctype: "测试出库", docNo: "CSCK-20260718-01", src: "K3", createdAt: "2026-07-18 10:55", activated: null,
     pending: [{ label: "测试期已到期 · 未转合作（Q6）" }],
@@ -245,7 +246,7 @@ window.RECORDS = [
     ]
   },
   {
-    id: "r14", sn: "SN260411015", mname: "欢乐马戏团", mcode: "JZ-2026-0411-09", stage: 5, biz: "合作",
+    id: "r14", sn: "SN260411015", mname: "欢乐马戏团", mcode: "JZ-2026-0411-09", stage: 4, biz: "合作",
     customer: "佛山欢客隆游乐设备有限公司", store: "佛山禅城店", warehouse: "", mainboard: "MB-8823-3390", zlb: "ZLB-4C75-0114",
     doctype: "合作出库", docNo: "HZCK-20261104-01", src: "K3", createdAt: "2026-04-11 13:47", activated: null,
     pending: [],
@@ -277,7 +278,7 @@ window.RECORDS = [
 
   /* ── 退货中（OA 进行中 · 货未到仓） ── */
   {
-    id: "r15", sn: "SN260310004", mname: "梦幻旋转杯", mcode: "JZ-2026-0310-05", stage: 6, biz: "销售",
+    id: "r15", sn: "SN260310004", mname: "梦幻旋转杯", mcode: "JZ-2026-0310-05", stage: 5, biz: "销售",
     customer: "中山蒸汽街区游乐有限公司", store: "中山石岐店", warehouse: "", mainboard: "MB-8823-4021", zlb: "ZLB-4C78-0155",
     doctype: "销售出库", docNo: "XSCK-20260310-01", src: "K3", createdAt: "2026-03-10 09:15", activated: "2026-03-18",
     pending: [{ label: "退货 OA 进行中 · 货未到仓" }],
@@ -304,7 +305,7 @@ window.RECORDS = [
 
   /* ── 已报废 ── */
   {
-    id: "r16", sn: "SN250111002", mname: "舞法舞女", mcode: "JZ-2025-0111-02", stage: 7, biz: "合作",
+    id: "r16", sn: "SN250111002", mname: "舞法舞女", mcode: "JZ-2025-0111-02", stage: 6, biz: "合作",
     customer: "江门金逸动漫有限公司", store: "江门蓬江店", warehouse: "", mainboard: "MB-8823-0917", zlb: "ZLB-4C61-0025",
     doctype: "报废单", docNo: "BF-20261201-01", src: "K3", createdAt: "2025-01-11 10:20", activated: "2025-01-20",
     pending: [],

@@ -1,4 +1,4 @@
-/* 机台SN生命周期 · 原型 v5（对齐流程图 v5 · 7 主状态） */
+/* 机台SN生命周期 · 原型 v7（对齐流程图 v7 · 6 主状态） */
 (function () {
   "use strict";
 
@@ -24,15 +24,14 @@
     return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[n] || "") + "</svg>";
   }
 
-  /* ── 7 主状态（对齐流程图 v5） ── */
+  /* ── 6 主状态（对齐流程图 v7 · 已出货并入运营中） ── */
   var STAGES = [
     { id: 1, name: "已赋码", cls: "sc1", tag: "tg-st1", icon: "barcode",   def: "SN 已按单号生成 · 未贴码绑定", tbd: null },
     { id: 2, name: "已绑定", cls: "sc2", tag: "tg-st2", icon: "scan-line", def: "已绑定主板（+智联宝）· 待入库", tbd: null },
     { id: 3, name: "在库",   cls: "sc3", tag: "tg-st3", icon: "archive",   def: "新机库 / 二手仓 / 暂存区", tbd: null },
-    { id: 4, name: "已出货", cls: "sc4", tag: "tg-st4", icon: "truck",     def: "首次绑定完成 · 归属确认未走完", tbd: null },
-    { id: 5, name: "在用",   cls: "sc5", tag: "tg-st5", icon: "store",     def: "归属确认完成 · 合作 / 销售 / 测试", tbd: "不拆分 · Q1" },
-    { id: 6, name: "退货中", cls: "sc6", tag: "tg-st6", icon: "undo-2",    def: "退机流程已发起 · 退出运营中", tbd: "新状态 · Q6" },
-    { id: 7, name: "已报废", cls: "sc7", tag: "tg-st7", icon: "trash-2",   def: "流程终点 · 不再细分回收拆解", tbd: "审批流待定 · Q7" }
+    { id: 4, name: "运营中", cls: "sc5", tag: "tg-st5", icon: "store",     def: "出货绑定完成 · 归属已定 · 门店侧", tbd: null },
+    { id: 5, name: "退货中", cls: "sc6", tag: "tg-st6", icon: "undo-2",    def: "退机流程已发起 · 退出运营中", tbd: null },
+    { id: 6, name: "已报废", cls: "sc7", tag: "tg-st7", icon: "trash-2",   def: "流程终点 · 报废即终结", tbd: null }
   ];
   function stageOf(id) { for (var i = 0; i < STAGES.length; i++) if (STAGES[i].id === id) return STAGES[i]; return STAGES[0]; }
   function lastEv(r) { return r.events[r.events.length - 1]; }
@@ -155,10 +154,9 @@
       case 1: return "本月新增 " + c(function (x) { return x.createdAt.slice(5, 7) === "12"; }) + " 枚 · 待生产领用";
       case 2: return "标签已打印 " + c(function (x) { return lastEv(x).facts && lastEv(x).facts.some(function (f) { return /打印/.test(f.v); }); }) + "/" + list.length + " · 待入库";
       case 3: return "新机库 " + c(function (x) { return /新机库/.test(x.warehouse); }) + " · 二手仓 " + c(function (x) { return /二手仓/.test(x.warehouse); }) + " · 暂存区 " + c(function (x) { return /暂存区/.test(x.warehouse); });
-      case 4: return "待关联绑定 / 归属确认 " + list.length;
-      case 5: return "合作 " + c(function (x) { return x.biz === "合作"; }) + " · 销售 " + c(function (x) { return x.biz === "销售"; }) + " · 测试 " + c(function (x) { return x.biz === "测试"; }) + " · 维修中 " + c(function (x) { return !!x.repair; });
-      case 6: return "OA 进行中 " + list.length + " · 货未到仓";
-      default: return "流程终点 · 不再细分回收拆解";
+      case 4: return "合作 " + c(function (x) { return x.biz === "合作"; }) + " · 销售 " + c(function (x) { return x.biz === "销售"; }) + " · 测试 " + c(function (x) { return x.biz === "测试"; }) + " · 维修中 " + c(function (x) { return !!x.repair; }) + " · 手续未完 " + c(function (x) { return (x.marks || []).length > 0; });
+      case 5: return "OA 进行中 " + list.length + " · 货未到仓";
+      default: return "流程终点 · 报废即终结";
     }
   }
 
@@ -174,9 +172,10 @@
     var html = "";
     list.forEach(function (r) {
       var st = stageOf(r.stage), ev = lastEv(r);
+      var marksHtml = (r.marks || []).map(function (m) { return "<span class='mark-tag'>" + esc(m) + "</span>"; }).join("");
       html += "<tr data-id=" + r.id + "><td><span class='mono sn-link'>" + esc(r.sn) + "</span></td>" +
         "<td>" + dash(r.mname) + "<div class='cell-sub mono'>" + dash(r.mcode) + "</div></td>" +
-        "<td><span class='stage-tag " + st.tag + "'>" + st.name + "</span>" +
+        "<td><span class='stage-tag " + st.tag + "'>" + st.name + "</span>" + marksHtml +
         (r.repair ? "<span class='repair-chip'>" + I("wrench", 11) + "维修中</span>" : "") +
         (r.pending || []).map(function (p) { return "<span class='pend-tag'>" + I("triangle-alert", 11) + esc(p.label) + "</span>"; }).join("") +
         "</td>" +
@@ -202,7 +201,8 @@
     if (!r) return;
     current = r;
     var st = stageOf(r.stage);
-    var tags = "<span class='stage-tag " + st.tag + "'>" + st.name + "</span>" +
+    var marksHtml = (r.marks || []).map(function (m) { return "<span class='mark-tag'>" + esc(m) + "</span>"; }).join("");
+    var tags = "<span class='stage-tag " + st.tag + "'>" + st.name + "</span>" + marksHtml +
       (r.biz ? "<span class='biz-tag'>" + esc(r.biz) + "</span>" : "") +
       "<span class='tag-plain'>来源 " + esc(r.src) + "</span>";
     var banner = "";
@@ -213,7 +213,7 @@
     var facts = [
       ["机台名称", r.mname], ["机台编码", r.mcode], ["主板序列号", r.mainboard], ["智联宝序列号", r.zlb],
       ["客户", r.customer], ["门店 / 仓库", r.store || r.warehouse], ["源单类型", r.doctype], ["源单号", r.docNo],
-      ["SN 生成时间", r.createdAt], ["激活状态", r.activated ? "已激活 · " + r.activated : (r.biz ? "未激活" : "—")]
+      ["SN 生成时间", r.createdAt], ["激活 / 登记", r.activated ? "已激活 · " + r.activated : (r.biz === "销售" ? "销售机台 · 无需手续" : ((r.marks || []).length ? "手续未完 · " + r.marks.join(" / ") : "—"))]
     ].map(function (f) { return "<div class='di'><span class='dk'>" + f[0] + "</span><span class='dv'>" + dash(f[1]) + "</span></div>"; }).join("");
     var tl = r.events.slice().reverse().map(function (ev, i) {
       var diff = (ev.diff || []).map(function (d) {
