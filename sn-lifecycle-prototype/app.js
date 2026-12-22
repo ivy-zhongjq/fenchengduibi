@@ -1,5 +1,7 @@
-/* app.js — 机台SN生命周期 · 交互层（state / 渲染 / 事件）
- * 数据源 mock.js（window.DB / window.META），查询核心 api.js（window.SNQuery / window.API）
+/* app.js — 机台SN生命周期 · 原型 v4 交互层（state / 渲染 / 事件）
+ * v4 口径：状态轴只留物理位置（未入库在制 / 在库 / 门店在用 / 已报废）；
+ * 条码维度剥离为统计条；动作全部为事件（凭证 facts + 变更 diff 直接平铺展示）；
+ * 悬置态轻量标记（列表 tag + 抽屉横幅），只亮灯不发起流程。
  */
 (function () {
   "use strict";
@@ -29,19 +31,20 @@
     inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v4l2 2"/>',
     list: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+    "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   };
   const icon = (name, size = 16) =>
     `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
 
-  /* ───────── 常量 ───────── */
+  /* ───────── 常量（v4 状态轴：只留机台物理位置） ───────── */
   const STAGES = [
-    { id: 1, name: "条码待关联", cls: "sc1", tag: "tg-st1", icon: "barcode", def: "条码已生成，尚未关联机台使用", tbd: "名称待定 · Q3" },
-    { id: 2, name: "质检绑定", cls: "sc2", tag: "tg-st2", icon: "scan-line", def: "质检扫码绑定 SN ↔ 主板 ↔ 智联宝", tbd: "替代「生产中」" },
-    { id: 3, name: "在库", cls: "sc3", tag: "tg-st3", icon: "archive", def: "已入库未出库 · 新机 / 二手 / 暂存", tbd: null },
-    { id: 4, name: "门店在用", cls: "sc4", tag: "tg-st4", icon: "store", def: "已出库绑定客户与门店 · 合作 / 销售 / 测试", tbd: "不拆分 · Q1" },
-    { id: 5, name: "已报废", cls: "sc5", tag: "tg-st5", icon: "trash-2", def: "流程终点 · 不再细分回收拆解", tbd: "名称待定 · Q4" },
+    { id: 1, name: "未入库（在制）", cls: "sc1", tag: "tg-st1", icon: "scan-line", def: "生产完成 · 质检绑定 · 待入库", tbd: "替代「质检绑定」" },
+    { id: 2, name: "在库", cls: "sc2", tag: "tg-st2", icon: "archive", def: "已入库未出库 · 新机 / 二手 / 暂存", tbd: null },
+    { id: 3, name: "门店在用", cls: "sc3", tag: "tg-st3", icon: "store", def: "已出库绑定客户与门店 · 合作 / 销售 / 测试", tbd: "不拆分 · Q1" },
+    { id: 4, name: "已报废", cls: "sc4", tag: "tg-st4", icon: "trash-2", def: "流程终点 · 不再细分回收拆解", tbd: "名称待定 · Q4" },
   ];
-  const stageOf = (id) => STAGES.find((s) => s.id === Number(id)) || STAGES[0];
+  const UNLINKED = { id: 0, name: "未启用条码", cls: "sc0", tag: "tg-st0", icon: "barcode" };
+  const stageOf = (id) => (Number(id) === 0 ? UNLINKED : STAGES.find((s) => s.id === Number(id)) || UNLINKED);
   const BIZ_TAG = { 合作: "tg-biz-coop", 销售: "tg-biz-sale", 测试: "tg-biz-test" };
   const EVENT_META = {
     条码生成: ["barcode", "ev-gray"],
@@ -91,24 +94,25 @@
     toastTimer = setTimeout(() => { const t = wrap.firstElementChild; if (t) t.classList.remove("show"); }, 2600);
   }
 
-  /* ───────── 阶段看板 ───────── */
+  /* ───────── 阶段看板（4 卡）+ 条码剥离条 ───────── */
   function renderKanban() {
-    const others = window.SNQuery.filterRecords(window.DB.records, state.filters, { excludeStage: true });
-    const total = others.length || 1;
-    const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    others.forEach((r) => { counts[r.stage]++; });
+    const all = window.DB.records;
+    const others = window.SNQuery.filterRecords(all, state.filters, { excludeStage: true });
+    const machineRows = others.filter((r) => r.stage >= 1);
+    const unlinkedRows = others.filter((r) => r.stage === 0);
+    const total = machineRows.length || 1;
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    machineRows.forEach((r) => { counts[r.stage]++; });
 
     const subline = (sid) => {
-      const rows = others.filter((r) => r.stage === sid);
-      if (sid === 1) return `未打印 ${rows.filter((r) => !r.printed).length} 枚 · 待关联机台`;
-      if (sid === 2) return `本月新增 ${rows.filter((r) => (r.createdAt || "").startsWith("2026-12")).length} 台 · 标签已打印`;
-      if (sid === 3) {
+      const rows = machineRows.filter((r) => r.stage === sid);
+      if (sid === 1) return `本月新增 ${rows.filter((r) => (r.createdAt || "").startsWith("2026-12")).length} 台 · 标签已打印`;
+      if (sid === 2) {
         const g = {};
-        rows.forEach((r) => { if (r.owner && r.owner.warehouse) g[r.owner.warehouse.split("·")[1] || r.owner.warehouse] = (g[r.owner.warehouse.split("·")[1] || r.owner.warehouse] || 0) + 1; });
-        const s = Object.entries(g).map(([k, v]) => `${k} ${v}`).join(" · ");
-        return s || "仓库暂无机台";
+        rows.forEach((r) => { if (r.owner && r.owner.warehouse) { const k = r.owner.warehouse.split("·")[1] || r.owner.warehouse; g[k] = (g[k] || 0) + 1; } });
+        return Object.entries(g).map(([k, v]) => `${k} ${v}`).join(" · ") || "仓库暂无机台";
       }
-      if (sid === 4) {
+      if (sid === 3) {
         const g = { 合作: 0, 销售: 0, 测试: 0 };
         rows.forEach((r) => { if (r.bizType && g[r.bizType] !== undefined) g[r.bizType]++; });
         const repairing = rows.filter((r) => r.repair).length;
@@ -136,6 +140,17 @@
         <div class="stage-sub">${subline(s.id)}</div>
       </button>`;
     }).join("");
+
+    // 条码维度剥离条
+    const stripActive = String(state.filters.stage) === "0";
+    const strip = $("#stage-strip");
+    strip.classList.toggle("active", stripActive);
+    strip.setAttribute("aria-pressed", String(stripActive));
+    strip.innerHTML = `
+      <span class="ss-ico">${icon("barcode", 15)}</span>
+      <span>未启用条码 <span class="ss-count">${unlinkedRows.length}</span> 枚 · 未关联机台</span>
+      <span class="tbd-chip">条码维度 · 不占阶段位（Q3）</span>
+      <span class="ss-hint">${stripActive ? "点击取消筛选" : "点击筛选清单"}</span>`;
   }
 
   /* ───────── 清单表格 ───────── */
@@ -165,19 +180,20 @@
     $("#table-body").innerHTML = rows.map((r) => {
       const st = stageOf(r.stage);
       const repairChip = r.repair ? `<span class="tag-repair">${icon("wrench", 11)}维修中</span>` : "";
+      const pendChips = (r.pending || []).map((p) => `<span class="pend-tag">${icon("triangle-alert", 11)}${p.label}</span>`).join("");
       let owner;
       if (!r.owner || r.owner.type === "none") owner = `<span class="dash">—（未关联机台）</span>`;
-      else if (r.owner.type === "warehouse") owner = `<div>${r.owner.warehouse}</div><span class="cell-sub">在库位置</span>`;
+      else if (r.owner.type === "warehouse") owner = `<div>${r.owner.warehouse}</div><span class="cell-sub">${r.stage === 1 ? "生产现场" : "在库位置"}</span>`;
       else owner = `<div>${r.owner.store}</div><span class="cell-sub">${r.owner.customer}</span>`;
       return `
       <tr data-sn="${r.sn}" title="查看 ${r.sn} 详情">
         <td><span class="sn-code">${r.sn}</span></td>
         <td>${r.machineName || `<span class="dash">—（未关联）</span>`}</td>
         <td>${r.k3 ? `<span class="mono">${r.k3}</span>` : `<span class="dash">—</span>`}</td>
-        <td><span class="tag ${st.tag}">${st.name}</span>${repairChip}</td>
+        <td><span class="tag ${st.tag}">${st.name}</span>${repairChip}${pendChips}</td>
         <td><span class="mono">${r.sourceDocNo}</span></td>
         <td>${r.sourceDocType}</td>
-        <td>${r.printed ? `<span class="tag tg-st4">已打印</span>` : `<span class="tag tg-st1">未打印</span>`}</td>
+        <td>${r.printed ? `<span class="tag tg-st3">已打印</span>` : `<span class="tag tg-st0">未打印</span>`}</td>
         <td>${r.createdAt}</td>
         <td>${bizCell(r)}</td>
         <td>${owner}</td>
@@ -199,7 +215,7 @@
 
   function updateCountLabel(n) {
     if (n === null) { $("#count-text").innerHTML = `加载中…`; return; }
-    $("#count-text").innerHTML = `共 <b>${n}</b> 台`;
+    $("#count-text").innerHTML = `共 <b>${n}</b> 条`;
   }
 
   /* ───────── 只读详情抽屉 ───────── */
@@ -219,6 +235,14 @@
         ? `<span>${ev.docType}</span><button type="button" class="doc-link" data-doc="${ev.docNo}" data-sys="${ev.sys}">${ev.docNo}${icon("external-link", 11)}</button>`
         : "";
       const place = ev.place && ev.place !== "—" ? `<span>· ${ev.place}</span>` : "";
+      // 单据摘要：直接平铺展示（不弹浮层）
+      const facts = (ev.facts && ev.facts.length)
+        ? `<div class="tl-facts">${ev.facts.map((f) => `<div class="tf"><span class="fk">${f.k}</span><span class="fv">${f.v}</span></div>`).join("")}</div>`
+        : "";
+      // 变更前后对比（旧值 → 新值）
+      const diffs = (ev.diff && ev.diff.length)
+        ? `<div class="tl-diffs">${ev.diff.map((d) => `<span class="diff-chip"><b>${d.label}</b><span class="mono">${d.from}</span><span class="arrow">→</span><span class="mono">${d.to}</span></span>`).join("")}</div>`
+        : "";
       const approval = ev.approval
         ? `<div class="tl-approval">${icon("circle-check", 13)}<span>${ev.approval.state} · 审批人 ${ev.approval.by} · ${ev.approval.time}</span></div>`
         : "";
@@ -227,7 +251,8 @@
         <span class="tl-dot ${meta[1]}">${icon(meta[0], 12)}</span>
         <div class="tl-title-row"><span class="tl-action">${ev.t}</span><span class="tl-time">${ev.time}</span></div>
         <div class="tl-meta">${docPart}${place}<span class="sys-chip">${ev.sys}</span></div>
-        <div class="tl-note">${ev.note || ""}</div>
+        ${facts}${diffs}
+        ${ev.note ? `<div class="tl-note">${ev.note}</div>` : ""}
         ${ev.extra ? `<div class="tl-extra">${ev.extra}</div>` : ""}
         ${approval}
       </div>`;
@@ -242,9 +267,12 @@
 
     let ownerVal, ownerSub;
     if (!r.owner || r.owner.type === "none") { ownerVal = `—（未关联机台）`; ownerSub = "条码尚未关联机台"; }
-    else if (r.owner.type === "warehouse") { ownerVal = r.owner.warehouse; ownerSub = "机台在库 / 生产现场 · 非客户门店归属"; }
+    else if (r.owner.type === "warehouse") { ownerVal = r.owner.warehouse; ownerSub = r.stage === 1 ? "生产现场 · 未入库" : "机台在库 · 非客户门店归属"; }
     else { ownerVal = r.owner.store; ownerSub = `客户：${r.owner.customer}`; }
 
+    const pendBanner = (r.pending && r.pending.length)
+      ? `<div class="d-pend">${icon("triangle-alert", 15)}<span><b>悬置提示</b> · ${r.pending.map((p) => `<b>${p.label}</b>`).join("")} —— 由同步数据推导，仅亮灯提示，处理请到对应源系统</span></div>`
+      : "";
     const repairBanner = r.repair
       ? `<div class="d-repair">${icon("wrench", 15)}<span><b>维修中</b> · 维修工单 <span class="mono">${r.repair.wo}</span>（${r.repair.since} 起）· 返厂维修期间当前归属保持原门店，位置另记「${r.repair.place}」（Q2 口径）</span></div>`
       : "";
@@ -258,14 +286,14 @@
           </div>
           <div class="d-tags">
             <span class="tag ${st.tag}">${st.name}</span>
-            ${r.bizType ? `<span class="tag ${BIZ_TAG[r.bizType]}">${r.bizType}</span>` : `<span class="tag-plain">业务类型 —</span>`}
+            ${r.bizType ? `<span class="tag ${BIZ_TAG[r.bizType]}">${r.bizType}</span>` : (r.stage === 0 ? `` : `<span class="tag-plain">业务类型 —</span>`)}
             ${r.repair ? `<span class="tag-repair">${icon("wrench", 11)}维修中</span>` : ""}
             <span class="sys-chip">源单 ${r.sourceDocNo}</span>
           </div>
         </div>
         <button type="button" class="d-close" id="btn-drawer-close" aria-label="关闭详情">${icon("x", 17)}</button>
       </div>
-      ${repairBanner}
+      ${pendBanner}${repairBanner}
       <section class="d-sec">
         <h3 class="d-sec-title">${icon("list", 15)}基础信息</h3>
         <div class="info-grid">
@@ -273,7 +301,7 @@
           ${infoItem("机台名称", r.machineName || dash)}
           ${infoItem("机台 K3 编码", r.k3 ? `<span class="mono">${r.k3}</span>` : dash)}
           ${infoItem("主板序列号", r.mainboard ? `<span class="mono">${r.mainboard}</span>` : dash)}
-          ${infoItem("智联宝", r.zlb ? `<span class="mono">${r.zlb}</span>` : `<span class="mono">—</span><span class="sub-note">未绑定 · 出货扫码时补绑（5.4）</span>`)}
+          ${infoItem("智联宝", r.zlb ? `<span class="mono">${r.zlb}</span>` : (r.stage === 0 ? dash : `<span class="mono">—</span><span class="sub-note">未绑定 · 出货扫码时补绑（5.4）</span>`))}
           ${infoItem("OA 合同编号", r.oaContract ? `<span class="mono">${r.oaContract}</span>` : dash)}
           ${infoItem("过保日期", r.warrantyEnd || dash)}
           ${infoItem("K3 业务员", r.salesman || dash)}
@@ -285,7 +313,7 @@
         </div>
       </section>
       <section class="d-sec">
-        <h3 class="d-sec-title">${icon("history", 15)}生命周期记录 · ${r.events.length} 条（时间倒序）</h3>
+        <h3 class="d-sec-title">${icon("history", 15)}生命周期记录 · ${r.events.length} 条（时间倒序 · 凭证直显）</h3>
         ${renderTimeline(r.events)}
       </section>
       <div class="d-foot">${icon("info", 14)}<span>本页只读：生成条码、调整门店、退货 / 维修 / 报废等流程均请在对应源系统发起与纠错；点击单号可跳转源系统页面查看明细。</span></div>
@@ -329,10 +357,11 @@
   /* ───────── 导出（当前筛选结果 → CSV） ───────── */
   function exportCSV() {
     const rows = window.SNQuery.filterRecords(window.DB.records, state.filters);
-    const header = ["SN码", "机台名称", "机台K3编码", "当前阶段", "源单号", "源单类型", "是否打印", "创建时间", "业务类型", "当前归属"];
+    const header = ["SN码", "机台名称", "机台K3编码", "当前阶段", "源单号", "源单类型", "是否打印", "创建时间", "业务类型", "当前归属", "悬置提示"];
     const lines = rows.map((r) => [
       r.sn, r.machineName || "", r.k3 || "", stageOf(r.stage).name, r.sourceDocNo, r.sourceDocType,
       r.printed ? "已打印" : "未打印", r.createdAt, r.bizType || "", ownerText(r),
+      (r.pending || []).map((p) => p.label).join("；"),
     ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
     const csv = "\uFEFF" + header.join(",") + "\n" + lines.join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -343,7 +372,7 @@
     a.download = `机台SN生命周期清单_${stamp}.csv`;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
-    toast(`已导出 ${rows.length} 台机台清单`);
+    toast(`已导出 ${rows.length} 条记录`);
   }
 
   /* ───────── 筛选 ───────── */
@@ -397,6 +426,15 @@
       refresh();
     });
 
+    // 条码剥离条 = 未启用条码筛选入口
+    $("#stage-strip").addEventListener("click", () => {
+      const next = String(state.filters.stage) === "0" ? "" : "0";
+      state.filters.stage = next;
+      $("#f-stage").value = next;
+      renderKanban();
+      refresh();
+    });
+
     // 更多筛选展开 / 重置 / 导出
     $("#btn-more").addEventListener("click", () => toggleMore());
     $("#btn-reset").addEventListener("click", resetFilters);
@@ -422,7 +460,7 @@
     $("#f-machine").innerHTML = all("全部机台") + M.machines.map((v) => opt(v, v)).join("");
     $("#f-store").innerHTML = all("全部门店") + M.stores.map((v) => opt(v, v)).join("");
     $("#f-customer").innerHTML = all("全部客户") + M.customers.map((v) => opt(v, v)).join("");
-    $("#f-stage").innerHTML = all("全部阶段") + STAGES.map((s) => opt(s.id, `${s.id} · ${s.name}`)).join("");
+    $("#f-stage").innerHTML = all("全部阶段") + opt("0", "未启用条码（条码维度）") + STAGES.map((s) => opt(s.id, `${s.id} · ${s.name}`)).join("");
     $("#f-biztype").innerHTML = all("全部类型") + M.bizTypes.map((v) => opt(v, v)).join("");
     $("#f-doctype").innerHTML = all("全部源单类型") + M.sourceDocTypes.map((v) => opt(v, v)).join("");
     $("#f-printed").innerHTML = all("全部") + opt("true", "已打印") + opt("false", "未打印");
