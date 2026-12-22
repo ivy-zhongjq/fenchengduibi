@@ -1,4 +1,4 @@
-/* 机台SN生命周期 · 原型 v7（对齐流程图 v7 · 6 主状态） */
+/* 机台SN生命周期 · 原型 v10（对齐流程图 v10 · 6 主状态 · 报修归维修域） */
 (function () {
   "use strict";
 
@@ -39,7 +39,7 @@
   function dash(v) { return v ? esc(v) : "—"; }
 
   /* ── 状态 ── */
-  var filters = { q: "", stage: "", biz: "", place: "", cust: "", doctype: "", src: "", repair: "", d1: "", d2: "", act: "" };
+  var filters = { q: "", stage: "", biz: "", place: "", cust: "", doctype: "", src: "", d1: "", d2: "", act: "" };
   var current = null;
 
   /* ── DOM ── */
@@ -82,7 +82,6 @@
       if (filters.cust && r.customer !== filters.cust) return false;
       if (filters.doctype && r.doctype !== filters.doctype) return false;
       if (filters.src && r.src !== filters.src) return false;
-      if (filters.repair === "1" && !r.repair) return false;
       if (filters.act === "1" && !r.activated) return false;
       if (filters.act === "0" && r.activated) return false;
       if (!inDateRange(lastEv(r).ts)) return false;
@@ -95,7 +94,7 @@
   }
   function moreCount() {
     var n = 0;
-    ["src", "repair", "d1", "d2", "act"].forEach(function (k) { if (filters[k]) n++; });
+    ["src", "d1", "d2", "act"].forEach(function (k) { if (filters[k]) n++; });
     return n;
   }
   function refresh() {
@@ -111,12 +110,12 @@
   }
   function bindAll() {
     bind("f-sn", "q"); bind("f-stage", "stage"); bind("f-biz", "biz"); bind("f-place", "place");
-    bind("f-cust", "cust"); bind("f-doctype", "doctype"); bind("f-src", "src"); bind("f-repair", "repair");
+    bind("f-cust", "cust"); bind("f-doctype", "doctype"); bind("f-src", "src");
     bind("f-d1", "d1"); bind("f-d2", "d2"); bind("f-act", "act");
     $("btn-more").addEventListener("click", function () { elMore.hidden = !elMore.hidden; });
     $("btn-reset").addEventListener("click", function () {
       Object.keys(filters).forEach(function (k) { filters[k] = ""; });
-      ["f-sn", "f-stage", "f-biz", "f-place", "f-cust", "f-doctype", "f-src", "f-repair", "f-d1", "f-d2", "f-act"].forEach(function (id) { $(id).value = ""; });
+      ["f-sn", "f-stage", "f-biz", "f-place", "f-cust", "f-doctype", "f-src", "f-d1", "f-d2", "f-act"].forEach(function (id) { $(id).value = ""; });
       elMore.hidden = true;
       refresh();
     });
@@ -154,7 +153,7 @@
       case 1: return "本月新增 " + c(function (x) { return x.createdAt.slice(5, 7) === "12"; }) + " 枚 · 待生产领用";
       case 2: return "标签已打印 " + c(function (x) { return lastEv(x).facts && lastEv(x).facts.some(function (f) { return /打印/.test(f.v); }); }) + "/" + list.length + " · 待入库";
       case 3: return "新机库 " + c(function (x) { return /新机库/.test(x.warehouse); }) + " · 二手仓 " + c(function (x) { return /二手仓/.test(x.warehouse); }) + " · 暂存区 " + c(function (x) { return /暂存区/.test(x.warehouse); });
-      case 4: return "合作 " + c(function (x) { return x.biz === "合作"; }) + " · 销售 " + c(function (x) { return x.biz === "销售"; }) + " · 测试 " + c(function (x) { return x.biz === "测试"; }) + " · 维修中 " + c(function (x) { return !!x.repair; }) + " · 手续未完 " + c(function (x) { return (x.marks || []).length > 0; });
+      case 4: return "合作 " + c(function (x) { return x.biz === "合作"; }) + " · 销售 " + c(function (x) { return x.biz === "销售"; }) + " · 测试 " + c(function (x) { return x.biz === "测试"; }) + " · 手续未完 " + c(function (x) { return (x.marks || []).length > 0; });
       case 5: return "OA 进行中 " + list.length + " · 货未到仓";
       default: return "流程终点 · 报废即终结";
     }
@@ -176,7 +175,6 @@
       html += "<tr data-id=" + r.id + "><td><span class='mono sn-link'>" + esc(r.sn) + "</span></td>" +
         "<td>" + dash(r.mname) + "<div class='cell-sub mono'>" + dash(r.mcode) + "</div></td>" +
         "<td><span class='stage-tag " + st.tag + "'>" + st.name + "</span>" + marksHtml +
-        (r.repair ? "<span class='repair-chip'>" + I("wrench", 11) + "维修中</span>" : "") +
         (r.pending || []).map(function (p) { return "<span class='pend-tag'>" + I("triangle-alert", 11) + esc(p.label) + "</span>"; }).join("") +
         "</td>" +
         "<td>" + (r.biz ? "<span class='biz-tag'>" + esc(r.biz) + "</span>" : "<span class='cell-dim'>—</span>") + "</td>" +
@@ -206,7 +204,6 @@
       (r.biz ? "<span class='biz-tag'>" + esc(r.biz) + "</span>" : "") +
       "<span class='tag-plain'>来源 " + esc(r.src) + "</span>";
     var banner = "";
-    if (r.repair) banner += "<div class='d-repair'>" + I("wrench", 14) + "维修中 · 工单 " + esc(r.repair.wo) + "（" + esc(r.repair.area) + "）· 主状态不变，归属保持原门店</div>";
     (r.pending || []).forEach(function (p) {
       banner += "<div class='d-pend'>" + I("triangle-alert", 14) + esc(p.label) + " · 由同步数据推导，仅亮灯不发起流程</div>";
     });
@@ -263,13 +260,13 @@
     toastTimer = setTimeout(function () { elToast.hidden = true; }, 2600);
   }
   $("btn-export").addEventListener("click", function () {
-    var head = ["SN码", "机台名称", "机台编码", "当前阶段", "机台状态", "客户", "门店/仓库", "主板序列号", "智联宝序列号", "源单类型", "源单号", "最近事件时间", "最近动作", "维修中", "悬置提示"];
+    var head = ["SN码", "机台名称", "机台编码", "当前阶段", "机台状态", "客户", "门店/仓库", "主板序列号", "智联宝序列号", "源单类型", "源单号", "最近事件时间", "最近动作", "悬置提示"];
     var list = filterRecords();
     var lines = [head.join(",")];
     list.forEach(function (r) {
       var ev = lastEv(r);
       lines.push([r.sn, r.mname, r.mcode, stageOf(r.stage).name, r.biz, r.customer, r.store || r.warehouse, r.mainboard, r.zlb,
-        r.doctype, r.docNo, ev.ts, ev.action, r.repair ? "是" : "", (r.pending || []).map(function (p) { return p.label; }).join("；")]
+        r.doctype, r.docNo, ev.ts, ev.action, (r.pending || []).map(function (p) { return p.label; }).join("；")]
         .map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(","));
     });
     var blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
